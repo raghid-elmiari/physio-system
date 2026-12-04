@@ -66,7 +66,7 @@ export default function ExerciseLibrary() {
           {library.data?.length === 0 && <EmptyState title="No exercises" />}
           <ul className="list">
             {(library.data || []).map((e) => (
-              <li key={e.id} className="list-item" style={{ alignItems: "flex-start" }}>
+              <li key={e.id} className="list-item items-start">
                 <div className="main">
                   <div className="title">
                     {e.name}{" "}
@@ -143,7 +143,7 @@ function ExerciseForm({ exercise, onCancel, onSaved }) {
   return (
     <form className="card" onSubmit={submit} noValidate>
       <h2>{exercise ? `Edit ${exercise.name}` : "New exercise"}</h2>
-      <div className="grid cols-3" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-3 row-tight">
         <Field label="Name" htmlFor="ex-name" error={state.fields.name}><input id="ex-name" className="input" maxLength={150} value={form.name} onChange={set("name")} /></Field>
         <Field label="Category" htmlFor="ex-cat" help="e.g. Lower limb, Balance"><input id="ex-cat" className="input" maxLength={50} value={form.category} onChange={set("category")} /></Field>
         <Field label="Body region" htmlFor="ex-region"><input id="ex-region" className="input" maxLength={50} value={form.bodyRegion} onChange={set("bodyRegion")} /></Field>
@@ -159,7 +159,6 @@ function ExerciseForm({ exercise, onCancel, onSaved }) {
       <Field label="Instructions (one step per line)" htmlFor="ex-instr"><textarea id="ex-instr" className="input" rows={4} maxLength={5000} value={form.instructions} onChange={set("instructions")} /></Field>
 
       <h3>Measurements</h3>
-      <p className="small muted">What is recorded in assessments, targets and performance. Type, unit and range shape cannot change after creation, because recorded values depend on them; remove a measurement to archive it.</p>
       <div className="stack" style={{ gap: 10 }}>
         {form.parameters.map((p, idx) => {
           const locked = p.id != null;
@@ -184,14 +183,14 @@ function ExerciseForm({ exercise, onCancel, onSaved }) {
                 <Field label="Camera metric key" htmlFor={`pcv-${p.key}`} help="Optional, for computer vision"><input id={`pcv-${p.key}`} className="input" maxLength={64} value={p.cvMetricKey} onChange={(e) => setParam(idx, { cvMetricKey: e.target.value })} /></Field>
                 <button type="button" className="btn ghost sm danger-text" onClick={() => setForm({ ...form, parameters: form.parameters.filter((_, i) => i !== idx) })}>Remove</button>
               </div>
-              {state.fields[`p${idx}`] && <div className="error small" role="alert" style={{ color: "var(--danger)" }}>{state.fields[`p${idx}`]}</div>}
+              {state.fields[`p${idx}`] && <div className="error small danger-text" role="alert">{state.fields[`p${idx}`]}</div>}
             </div>
           );
         })}
         <div><button type="button" className="btn secondary sm" onClick={() => setForm({ ...form, parameters: [...form.parameters, blankParam()] })}>Add measurement</button></div>
       </div>
       {state.error && <div className="alert error" style={{ margin: "12px 0" }}>{state.error}</div>}
-      <div className="row" style={{ marginTop: 14 }}>
+      <div className="row mt-14">
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Saving…" : exercise ? "Save changes" : "Create exercise"}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
       </div>

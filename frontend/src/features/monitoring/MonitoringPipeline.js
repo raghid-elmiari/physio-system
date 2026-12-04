@@ -41,7 +41,9 @@ export class MonitoringPipeline {
     this.lastEval = null;
     this.lastLandmarks = null;
     this.handle = null;
-    this.simFrames = deps.simulation ? interpolateTimeline(deps.simulation, 30) : null;
+    // simulation: keyframes for the front-view shoulder generator, or {frames} prebuilt by any
+    // generator (core/testing/syntheticBody.js).
+    this.simFrames = !deps.simulation ? null : Array.isArray(deps.simulation) ? interpolateTimeline(deps.simulation, 30) : deps.simulation.frames;
     this.simIndex = 0;
     this.simOffset = null;
   }
@@ -114,6 +116,7 @@ export class MonitoringPipeline {
       if (simT > this.simFrames[this.simFrames.length - 1].t) this.simIndex = this.simFrames.length;
       // Synthetic landmarks are generated in a square coordinate space: keep width = height = 1.
       landmarks = f.landmarks;
+      worldLandmarks = f.worldLandmarks ?? null;
     } else {
       const v = this.video;
       if (!v || v.readyState < 2 || !v.videoWidth) return;

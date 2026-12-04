@@ -1,9 +1,11 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import Layout from "./components/Layout";
 import { Spinner } from "./components/ui";
+import Landing from "./pages/Landing";
 import Login from "./pages/Login";
-import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import Exercises from "./pages/Exercises";
 import ExerciseDetail from "./pages/ExerciseDetail";
@@ -20,9 +22,7 @@ import ReferenceBuilder from "./pages/therapist/ReferenceBuilder";
 import TherapistDashboard from "./pages/therapist/TherapistDashboard";
 import AssessmentReview from "./pages/therapist/AssessmentReview";
 import VideoReviews from "./pages/therapist/VideoReviews";
-import VideoReview from "./pages/therapist/VideoReview";
 import ExerciseLibrary from "./pages/therapist/ExerciseLibrary";
-import AssessmentPage from "./pages/patient/AssessmentPage";
 import LogPerformance from "./pages/patient/LogPerformance";
 import MyVideos from "./pages/patient/MyVideos";
 import Notifications from "./pages/Notifications";
@@ -57,11 +57,23 @@ function PublicOnly({ children }) {
   return user ? <Navigate to="/dashboard" replace /> : children;
 }
 
+/** The public home page is for the web. Signed-in users go to their dashboard, and the
+ *  Android app opens straight on sign-in. */
+function Home() {
+  const { user, status } = useAuth();
+  if (status === "restoring") return <Spinner label="Loading…" />;
+  if (user) return <Navigate to="/dashboard" replace />;
+  if (Capacitor.isNativePlatform()) return <Navigate to="/login" replace />;
+  return <Landing />;
+}
+
 function AppRoutes() {
   return (
     <Routes>
+      <Route path="/" element={<Home />} />
       <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-      <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
+      {/* No self-registration: accounts are created by an administrator. */}
+      <Route path="/register" element={<Navigate to="/login" replace />} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route path="/dashboard" element={<HomeDashboard />} />
         <Route path="/exercises" element={<Exercises />} />
@@ -74,8 +86,9 @@ function AppRoutes() {
         <Route path="/my-reports/:reportId" element={<MyReport />} />
         <Route path="/notifications" element={<Notifications />} />
         {/* Patient self-service. The backend restricts /api/patient/** to the PATIENT role. */}
-        <Route path="/assessment" element={<RequireAuth roles={PATIENT_ONLY}><AssessmentPage /></RequireAuth>} />
-        <Route path="/assessment/:assessmentId" element={<RequireAuth roles={PATIENT_ONLY}><AssessmentPage /></RequireAuth>} />
+        {/* No patient assessment page: assessments are recorded by the physiotherapist. */}
+        <Route path="/assessment" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/assessment/:assessmentId" element={<Navigate to="/dashboard" replace />} />
         <Route path="/program/:assignmentId/log" element={<RequireAuth roles={PATIENT_ONLY}><LogPerformance /></RequireAuth>} />
         <Route path="/videos" element={<RequireAuth roles={PATIENT_ONLY}><MyVideos /></RequireAuth>} />
         {/* Administration */}
@@ -92,7 +105,8 @@ function AppRoutes() {
         <Route path="/therapist/library" element={<RequireAuth roles={STAFF_ROLES}><ExerciseLibrary /></RequireAuth>} />
         <Route path="/therapist/assessments/:assessmentId" element={<RequireAuth roles={STAFF_ROLES}><AssessmentReview /></RequireAuth>} />
         <Route path="/therapist/videos" element={<RequireAuth roles={STAFF_ROLES}><VideoReviews /></RequireAuth>} />
-        <Route path="/therapist/videos/:submissionId" element={<RequireAuth roles={STAFF_ROLES}><VideoReview /></RequireAuth>} />
+        {/* Patients no longer suggest videos; old links to a suggestion open the video library. */}
+        <Route path="/therapist/videos/:submissionId" element={<Navigate to="/therapist/videos" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
@@ -101,8 +115,10 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

@@ -70,6 +70,8 @@ and lower.
 | Trunk lean | angle of mid-hip→mid-shoulder from image vertical (the phone must be upright) |
 | Shoulder hiking | ear-to-shoulder vertical distance / shoulder width, compared with the value measured at rest |
 | Speed | rate of change of the mean abduction angle over a 200 ms window |
+| Arm plane | projected upper-arm length / torso length, compared with the value measured at rest (an arm raised forward foreshortens in a front view) |
+| Filtering | every angle goes through a 5-sample median (rejects 1–2 frame landmark glitches) and then an EMA (`AngleFilter`, `core/pose/geometry.js`) |
 
 ### Phases and repetition logic
 
@@ -98,7 +100,8 @@ SETUP ──arms down ≥ 500 ms──► REST ──mean angle > 35°──► 
 | MOVING_TOO_FAST | angular speed > 200°/s | "Slow down and control the movement." |
 | SHOULDERS_HIKED | ear distance < 70% of resting value | "Relax your shoulders down, away from your ears." |
 | UNEVEN_ARMS | mean > 40° and arms differ by > 20° | "Lift your left/right arm a little higher to match your right/left." |
-| RANGE_TOO_LOW | stalls below target (< 15°/s for 1.2 s) | "Lift your arms a little higher, up to shoulder height." |
+| ARM_FORWARD | arm > 60° and projected upper-arm length < 75% of its resting length (≈ more than 40–45° forward of the frontal plane; the 30° scapular plane is accepted) | "Raise your arms out to the side, not forward." or side-specific / "Keep your arms in line with your body, as if sliding them along a wall." |
+| RANGE_TOO_LOW | no progress (gain < 3°) for 1.2 s below target; a slow but steady raise is not a stall | "Lift your arms a little higher, up to shoulder height." |
 
 Each error must persist for `errorPersistMs` (400 ms; 100 ms for speed, 1.5 s for
 NOT_AT_START) before it is reported, and must be absent for 250 ms before it is resolved.
@@ -108,6 +111,63 @@ A repetition in progress is discarded after 2 s without tracking.
 
 All thresholds can be overridden per exercise by the backend
 (`exercises.analysis_config_json`, returned as `analysisConfig` by `GET /api/exercises/{id}`).
+
+### Accuracy testing
+
+Covered by `core/pose/geometry.test.js`, `core/exercises/shoulderAbduction.test.js` and
+`core/exercises/referenceDtw.test.js` (`npm test`), using synthetic MediaPipe-shaped poses
+(`core/testing/syntheticPose.js`, which can also model an arm raised out of the frontal plane):
+
+* joint-angle maths against known reference angles (0/45/90/120/180°, 3D, degenerate segments,
+  aspect-ratio correction);
+* clean repetitions under Gaussian landmark noise (σ = 0.6% and 1.2% of the image, 15 seeds
+  each): every repetition counted and correct, no false corrections;
+* 1- and 2-frame landmark glitches at rest: no phantom repetition (previously a single glitched
+  frame produced an "incomplete repetition" and a spoken correction);
+* slow steady raises (~10°/s): no false "lift higher" (previously triggered by the speed-based
+  stall rule); a genuine stall is still flagged;
+* arms raised 60° forward: flagged `ARM_FORWARD` and not counted as correct (previously counted
+  as a correct abduction); 30° forward (scapular plane) accepted;
+* pauses mid-raise and hovering at the top: counted exactly once.
+
+Limits: these are synthetic poses, not recordings of patients. They validate the geometry and
+the decision logic, not clinical accuracy. Thresholds still need review by a physiotherapist and
+validation against labelled recordings of real patients before any accuracy figure is quoted.
+
+## Rule-based exercises on the shared repetition engine
+
+Five more camera exercises (database migration `V5__camera_exercises.sql`) share one engine,
+`core/exercises/repEngine.js`, which implements the behaviour every analyzer must have once:
+tracking checks and grace periods, choosing (and locking for the set) the side facing the camera
+in side-view exercises, `AngleFilter` smoothing, the phases SETUP → REST → MOVING → HOLDING →
+RETURNING, hold-at-target, sliding-window stall detection (`core/analysis/StallDetector.js`),
+debounced errors and the counted / correct / incomplete rules described for the Shoulder Raise.
+Each exercise module only declares what to measure and which faults to look for.
+
+Thresholds are engineering starting points, **not clinically validated**; every value can be
+overridden per exercise in `analysis_config_json`.
+
+| Exercise (`analyzer_key`) | View | Primary angle | Start → target (defaults) | Faults detected |
+|---|---|---|---|---|
+| Forward Shoulder Raise (`shoulder_flexion`) | side | upper arm vs. trunk line | < 30° → 90° (max 125°) | bent elbow, leaning back, arm out to the side (foreshortening), too high, too fast, stall |
+| Elbow Flexion (`elbow_flexion`) | side | elbow interior angle (3D) | > 145° → 65° | elbow drifting forward (> 25° from trunk), trunk swing (> 10°), too fast, stall |
+| Seated Knee Extension (`knee_extension_seated`) | side | knee interior angle (3D) | < 115° → 160°, hold 2 s | leaning back (> 15°), thigh lifting off the chair (hip angle closes > 12°), too fast, stall |
+| Mini Squat (`mini_squat`) | side | knee interior angle (3D) | > 160° → 120° (not below 85°) | too deep, chest forward (> 45°), heels lifting, too fast, stall |
+| Standing Hip Abduction (`hip_abduction_standing`) | front | thigh vs. pelvis perpendicular, the leg that moves | < 10° → 25° (max 45°) | trunk lean (> 10°), working knee bent (< 155°), leg swinging forward (foreshortening), too high, too fast, stall |
+
+Session summaries report the mean peak in clinical terms under the metric key linked to the
+exercise's parameter (`cv_metric_key`), e.g. `meanPeakKneeFlexionDeg` = 180° − knee interior angle.
+
+Testing: `core/exercises/ruleExercises.test.js` drives every exercise with a full-body synthetic
+pose generator (`core/testing/syntheticBody.js`: 3D joint angles projected for a front or side
+camera, with world landmarks; validated against known angles in `syntheticBody.test.js`). For each
+exercise: clean reps counted as correct, every listed fault detected and the rep marked
+incorrect, short and un-held reps not counted, 1–2 frame glitches ignored, 20 noisy runs with no
+false corrections, side selection, no corrections while tracking is lost, the simulation script
+and the summary metric. As above, synthetic poses validate the logic, not clinical accuracy.
+
+Each module also exports `simulationKeyframes()`, used by the live session's "Run simulated
+demo" so the full pipeline can be demonstrated for that exercise without a camera.
 
 ## Voice coach policy (`FeedbackController` + `VoiceCoach`)
 
@@ -177,7 +237,7 @@ demonstration video: **Exercises → New exercise from video** (therapist/admin 
 | Live | Joint differs from the reference at the same stage of the movement | trunk 10°, other joints 25° (`featureToleranceDeg`) |
 | Live | Beyond the reference peak | 20° (`overshootDeg`) |
 | Live | Too fast | 1.8 × the reference's fastest movement, min 90°/s |
-| Live | Stalled before reaching the range | 1.2 s below 80% of the range |
+| Live | Stalled before reaching the range | no progress (< 4% of the range) for 1.2 s, below 80% of the range |
 | End of rep | Not counted if peak < 80% of the reference range | `minPeakProgress` |
 | End of rep | **DTW** against every reference repetition (`core/analysis/dtw.js`, Sakoe-Chiba band 25%); the closest gives the score | pass if mean difference ≤ `dtwThresholdDeg` |
 | End of rep | Joint most off along the DTW alignment, with direction | > 12° mean |

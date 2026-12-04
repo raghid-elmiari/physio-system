@@ -70,5 +70,5 @@ export function AccuracyBadge({ value }) {
   if (value == null || value === "") return <span className="badge">—</span>;
   const n = Number(value);
   const tone = n >= 80 ? "success" : n >= 50 ? "warning" : "danger";
-  return <span className={`badge ${tone}`}>{Math.round(n)}% correct</span>;
+  return <span className={`badge ${tone}`} title="Average form score per repetition">{Math.round(n)}% form</span>;
 }

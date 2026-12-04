@@ -172,9 +172,6 @@ function LiveSessionView({ exercise, assignment }) {
                 <input ref={fileRef} type="file" accept="video/*" hidden onChange={(e) => e.target.files?.[0] && s.prepare({ mode: "file", file: e.target.files[0] })} />
                 <button type="button" className="btn secondary" onClick={() => s.prepare({ mode: "simulation" })}>Run simulated demo</button>
               </div>
-              <p className="small muted" style={{ marginTop: 8 }}>
-                A recorded video is analysed locally and never uploaded. The simulated demo replays scripted landmark data (not a real person) to show how the coach responds.
-              </p>
             </details>
           )}
         </div>
@@ -186,17 +183,17 @@ function LiveSessionView({ exercise, assignment }) {
               <span className="muted small">{ev?.correctReps ?? 0} correct</span>
             </div>
             <div className="progress-bar" aria-label="Repetitions completed"><span style={{ width: `${Math.min(100, (reps / targetReps) * 100)}%` }} /></div>
-            <div className="phase-track" style={{ marginTop: 12 }} aria-label="Movement phase">
+            <div className="phase-track mt-12" aria-label="Movement phase">
               {phasesOf(s.analyzer).map((p) => <span key={p} className={ev?.phase === p ? "on" : ""}>{s.analyzer.PHASE_LABELS[p]}</span>)}
             </div>
-            <p className="small muted" style={{ marginTop: 8 }}>{ev ? ev.phaseLabel : "Not started"}</p>
+            <p className="small muted mt-8">{ev ? ev.phaseLabel : "Not started"}</p>
             {ev?.activeErrors?.length > 0 && (
               <ul className="small" style={{ color: "var(--danger)", paddingLeft: 18, margin: 0 }}>
                 {ev.activeErrors.map((e) => <li key={e.code}>{e.message}</li>)}
               </ul>
             )}
             {ev && (
-              <div style={{ marginTop: 10 }}>
+              <div className="mt-10">
                 <div className="row small"><span className="spacer">Tracking quality</span><strong>{Math.round((ev.trackingQuality || 0) * 100)}%</strong></div>
                 <div className="progress-bar"><span style={{ width: `${Math.round((ev.trackingQuality || 0) * 100)}%`, background: ev.trackable ? "var(--success)" : "var(--warning)" }} /></div>
               </div>
@@ -219,7 +216,7 @@ function LiveSessionView({ exercise, assignment }) {
               <ul className="caption-log">{s.captions.map((c) => <li key={c.id} className={c.kind}>{c.text}</li>)}</ul>
             )}
             {showDebug && (
-              <div className="metric-grid" style={{ marginTop: 12 }}>
+              <div className="metric-grid mt-12">
                 {ev?.metrics?.display ? (
                   // Analyzers with their own measurements (e.g. reference matching) describe them.
                   ev.metrics.display.map((m) => <Metric key={m.label} k={m.label} v={m.value} />)
@@ -271,11 +268,8 @@ function FinishedView({ s, exercise, targetReps }) {
           <div className="stat"><span className="label">Repetitions</span><span className="value">{summary?.roundsCompleted ?? 0}/{targetReps}</span></div>
           <div className="stat"><span className="label">Performed correctly</span><span className="value">{summary?.correctReps ?? 0}</span></div>
           <div className="stat"><span className="label">Duration</span><span className="value">{formatDuration(summary?.durationSeconds)}</span></div>
-          <div className="stat"><span className="label">Accuracy</span><span className="value">{r?.report ? `${Math.round(Number(r.report.accuracyPct))}%` : summary?.roundsCompleted ? `${Math.round((100 * summary.correctReps) / summary.roundsCompleted)}%` : "—"}</span></div>
+          <div className="stat"><span className="label">Accuracy</span><span className="value">{r?.report ? `${Math.round(Number(r.report.accuracyPct))}%` : summary?.metrics?.formScorePct != null ? `${Math.round(summary.metrics.formScorePct)}%` : summary?.roundsCompleted ? `${Math.round((100 * summary.correctReps) / summary.roundsCompleted)}%` : "—"}</span></div>
         </div>
-        {s.voiceStats && s.voiceStats.latencyMs.samples > 0 && (
-          <p className="small muted">Voice coach on this device: {s.voiceStats.spoken} messages spoken. Detection to speech {s.voiceStats.latencyMs.mean} ms on average (p95 {s.voiceStats.latencyMs.p95} ms, includes waiting for the previous sentence to finish); speech engine start {s.voiceStats.engineLatencyMs.mean} ms on average.</p>
-        )}
         <div className="row">
           {r?.report && <Link className="btn" to={`/reports/${r.report.sessionId}`}>View full report</Link>}
           <Link className="btn secondary" to={`/exercises/${exercise.id}`}>Back to exercise</Link>

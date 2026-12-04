@@ -73,7 +73,6 @@ export default function MeasurementsView({ measurements, linkSessions = true }) 
             </table>
           </div>
         )}
-        <p className="small muted" style={{ marginTop: 8 }}>Expected sessions are estimated from each prescription&apos;s weekly frequency over the days it was active.</p>
       </section>
 
       <section className="card">
@@ -85,7 +84,7 @@ export default function MeasurementsView({ measurements, linkSessions = true }) 
             {exercises.map((e) => (
               <div key={e.exerciseId} className="card flat">
                 <div className="card-head">
-                  <h3 style={{ margin: 0 }}>{e.exerciseName}</h3>
+                  <h3 className="m-0">{e.exerciseName}</h3>
                   <AccuracyBadge value={e.averageAccuracyPct} />
                 </div>
                 <div className="metric-grid">
@@ -99,7 +98,7 @@ export default function MeasurementsView({ measurements, linkSessions = true }) 
                   ))}
                 </div>
                 {e.commonErrors.length > 0 && (
-                  <div className="bars" style={{ marginTop: 12 }}>
+                  <div className="bars mt-12">
                     {e.commonErrors.map((error) => (
                       <div key={error.code} className="bar-row">
                         <span>{error.message || error.code}</span>
@@ -113,9 +112,6 @@ export default function MeasurementsView({ measurements, linkSessions = true }) 
             ))}
           </div>
         )}
-        <p className="small muted" style={{ marginTop: 8 }}>
-          Measured from camera landmarks on the patient&apos;s device; not clinical measurements. Sets are not tracked by the camera analysis.
-        </p>
       </section>
 
       <section className="card automated-findings" aria-labelledby="findings-h">
@@ -137,7 +133,6 @@ export default function MeasurementsView({ measurements, linkSessions = true }) 
             ) : <p className="muted small">No automated flags raised.</p>}
           </div>
         </div>
-        <p className="small muted">{automatedFindings.disclaimer}</p>
       </section>
 
       <section className="card">

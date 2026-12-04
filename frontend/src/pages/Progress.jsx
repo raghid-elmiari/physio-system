@@ -28,14 +28,14 @@ export default function Progress() {
           <option value={365}>Last year</option>
         </select>
       </div>
-      {location.state?.logged && <div className="alert success" style={{ marginBottom: 16 }}>Saved your entry for {location.state.logged}.</div>}
-      <section aria-labelledby="rehab-h" style={{ marginBottom: 16 }}>
+      {location.state?.logged && <div className="alert success mb-16">Saved your entry for {location.state.logged}.</div>}
+      <section aria-labelledby="rehab-h" className="mb-16">
         <h2 id="rehab-h">Baseline, targets and latest results</h2>
         {rehab.loading && <Spinner label="Comparing with your targets…" />}
         {rehab.error && <ErrorState message={rehab.error} onRetry={rehab.reload} />}
         {rehab.data && <RehabProgressView data={rehab.data} />}
       </section>
-      <section className="card" style={{ marginBottom: 16 }} aria-labelledby="entries-h">
+      <section className="card mb-16" aria-labelledby="entries-h">
         <h2 id="entries-h">Your recorded performance</h2>
         {entries.loading && <Spinner />}
         {entries.error && <ErrorState message={entries.error} onRetry={entries.reload} />}
@@ -55,7 +55,7 @@ function SharedReports() {
   const reports = useApi(() => myReportsApi.list(), []);
   if (!reports.data?.length) return null;
   return (
-    <section className="card" style={{ marginTop: 16 }}>
+    <section className="card mt-16">
       <h2>Reports from your physiotherapist</h2>
       <ul className="list">
         {reports.data.map((report) => (

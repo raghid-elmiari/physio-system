@@ -142,37 +142,6 @@ public class TherapistClinicalController {
 
     // ---------------------------------------------------------------- videos
 
-    @GetMapping("/videos/submissions")
-    public List<SubmissionResponse> videoSubmissions(Authentication auth, @RequestParam(required = false) String status) {
-        return videoService.submissionsForStaff(CurrentUser.of(auth), status);
-    }
-
-    @GetMapping("/videos/submissions/{id}")
-    public SubmissionResponse videoSubmission(Authentication auth, @PathVariable Long id) {
-        return videoService.submissionForStaff(CurrentUser.of(auth), id);
-    }
-
-    @PostMapping("/videos/submissions/{id}/approve")
-    public SubmissionResponse approveVideo(Authentication auth, @PathVariable Long id,
-                                           @Valid @RequestBody(required = false) ApproveVideoRequest body) {
-        return videoService.approve(CurrentUser.of(auth), id, body);
-    }
-
-    @PostMapping("/videos/submissions/{id}/reject")
-    public SubmissionResponse rejectVideo(Authentication auth, @PathVariable Long id, @Valid @RequestBody ReasonRequest body) {
-        return videoService.reject(CurrentUser.of(auth), id, body);
-    }
-
-    @PostMapping("/videos/submissions/{id}/request-revision")
-    public SubmissionResponse requestVideoRevision(Authentication auth, @PathVariable Long id, @Valid @RequestBody ReasonRequest body) {
-        return videoService.requestRevision(CurrentUser.of(auth), id, body);
-    }
-
-    @GetMapping("/videos/history")
-    public List<HistoryItem> videoReviewHistory(Authentication auth) {
-        return videoService.reviewHistory(CurrentUser.of(auth));
-    }
-
     @GetMapping("/videos/library")
     public List<VideoResponse> videoLibrary(@RequestParam(required = false) Long exerciseId) {
         return videoService.library(exerciseId);

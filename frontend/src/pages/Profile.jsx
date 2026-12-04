@@ -6,6 +6,7 @@ import { useApi } from "../lib/useApi";
 import { formatDate } from "../lib/format";
 import { passwordError } from "../lib/validation";
 import { ErrorState, Field, Spinner } from "../components/ui";
+import { ThemeSelector } from "../components/ThemeToggle";
 
 export default function Profile() {
   const { updateUser, logout } = useAuth();
@@ -75,8 +76,8 @@ export default function Profile() {
           <Field label="Email" htmlFor="p-email" help="Contact your clinic to change your email address.">
             <input id="p-email" className="input" value={p.email} disabled />
           </Field>
-          {saveState.error && <div className="alert error" style={{ marginBottom: 12 }}>{saveState.error}</div>}
-          {saveState.message && <div className="alert success" style={{ marginBottom: 12 }}>{saveState.message}</div>}
+          {saveState.error && <div className="alert error mb-12">{saveState.error}</div>}
+          {saveState.message && <div className="alert success mb-12">{saveState.message}</div>}
           <button type="submit" className="btn" disabled={saveState.busy}>{saveState.busy ? "Saving…" : "Save changes"}</button>
         </form>
 
@@ -92,10 +93,14 @@ export default function Profile() {
             <Field label="Confirm new password" htmlFor="pw-conf" error={pwState.fields.confirm}>
               <input id="pw-conf" type="password" autoComplete="new-password" className="input" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
             </Field>
-            {pwState.error && <div className="alert error" style={{ marginBottom: 12 }}>{pwState.error}</div>}
-            {pwState.message && <div className="alert success" style={{ marginBottom: 12 }}>{pwState.message}</div>}
+            {pwState.error && <div className="alert error mb-12">{pwState.error}</div>}
+            {pwState.message && <div className="alert success mb-12">{pwState.message}</div>}
             <button type="submit" className="btn" disabled={pwState.busy}>{pwState.busy ? "Changing…" : "Change password"}</button>
           </form>
+          <section className="card" aria-labelledby="appearance-h">
+            <h2 id="appearance-h">Appearance</h2>
+            <ThemeSelector />
+          </section>
           <section className="card">
             <h2>Your therapist</h2>
             {p.therapist ? (

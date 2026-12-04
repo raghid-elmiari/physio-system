@@ -6,6 +6,7 @@ import { FeedbackController } from "../../core/feedback/FeedbackController";
 import { SessionRecorder, toLocalIso } from "../../core/session/SessionRecorder";
 import { VoiceCoach } from "../../core/voice/VoiceCoach";
 import { demoKeyframes } from "../../core/testing/demoScript";
+import { bodyTimeline } from "../../core/testing/syntheticBody";
 import { CameraError, openCamera, openVideoFile } from "../../platform/camera/webCamera";
 import { getPoseLandmarker } from "../../platform/pose/webPoseLandmarker";
 import { createSpeechEngine } from "../../platform/speech";
@@ -133,7 +134,11 @@ export function useExerciseSession({ exercise, assignment, targetReps }) {
           feedback,
           coach,
           recorder,
-          simulation: mode === "simulation" ? demoKeyframes() : null,
+          // Each analyzer may ship its own scripted movement; the shoulder raise (and reference
+          // exercises) fall back to the original demo script.
+          simulation: mode === "simulation"
+            ? (analyzer.simulationKeyframes ? { frames: bodyTimeline(analyzer.simulationKeyframes(), 30) } : demoKeyframes())
+            : null,
           onUpdate: (u) => {
             if (u.error) {
               console.error("Frame processing error", u.error);

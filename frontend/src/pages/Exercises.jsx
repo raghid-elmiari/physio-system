@@ -19,7 +19,9 @@ export default function Exercises() {
     return m;
   }, [assignments.data]);
 
-  const filtered = (exercises.data || []).filter((e) =>
+  // Patients see only exercises their physiotherapist prescribed; staff see the whole library.
+  const visible = isTherapist ? exercises.data || [] : (exercises.data || []).filter((e) => assignmentByExercise.has(e.id));
+  const filtered = visible.filter((e) =>
     `${e.name} ${e.bodyRegion ?? ""} ${e.description ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())
   );
 
@@ -27,8 +29,8 @@ export default function Exercises() {
     <main className="page">
       <div className="page-head">
         <div>
-          <h1>Exercise library</h1>
-          <p>Exercises marked “Camera coach” are analysed live through your camera.</p>
+          <h1>{isTherapist ? "Exercise library" : "My exercises"}</h1>
+          <p>{isTherapist ? "Exercises marked “Camera coach” are analysed live through your camera." : "The exercises your physiotherapist prescribed for you."}</p>
         </div>
         <div className="row">
           <input className="input" style={{ maxWidth: 280 }} type="search" placeholder="Search exercises" aria-label="Search exercises" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -37,9 +39,9 @@ export default function Exercises() {
       </div>
       {exercises.loading && <Spinner label="Loading exercises…" />}
       {exercises.error && <ErrorState message={exercises.error} onRetry={exercises.reload} />}
-      {exercises.data && filtered.length === 0 && (
+      {exercises.data && (isTherapist || assignments.data) && filtered.length === 0 && (
         <div className="card">
-          <EmptyState title={query ? "No matching exercises" : "No exercises available"}>{query ? "Try a different search." : "Ask your therapist to add exercises."}</EmptyState>
+          <EmptyState title={query ? "No matching exercises" : isTherapist ? "No exercises available" : "No exercises yet"}>{query ? "Try a different search." : isTherapist ? "Add an exercise to the library." : "Your physiotherapist has not prescribed any exercises yet."}</EmptyState>
         </div>
       )}
       <div className="grid cols-2">

@@ -39,7 +39,10 @@ export function relativeDay(value) {
 }
 
 /** Share of counted reps performed correctly, or null when the session has no on-device evaluation. */
+/** Session accuracy: the average per-repetition form score from the report (partial credit for
+ *  small faults), falling back to correct/total reps for sessions recorded before scores existed. */
 export function sessionAccuracy(s) {
+  if (s?.accuracyPct != null) return Number(s.accuracyPct);
   if (s?.correctReps == null) return null;
   return s.roundsCompleted ? (100 * s.correctReps) / s.roundsCompleted : 0;
 }

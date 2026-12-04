@@ -7,6 +7,7 @@ import { ErrorState, Field, Spinner } from "../../components/ui";
 import { analyzeRecording, buildReference } from "../../core/reference/buildReference";
 import { FEATURES } from "../../core/reference/features";
 import { extractPoseFromVideo, MAX_VIDEO_SECONDS } from "../../platform/pose/videoPoseExtractor";
+import { extractYouTubeId } from "../../lib/youtube";
 
 // Therapist tool: turn a demonstration video into an exercise that patients are compared
 // against (analyzer "reference_dtw"). Everything runs in the browser; only joint-angle
@@ -44,6 +45,8 @@ function Builder({ exerciseId, exercise }) {
   const [repSel, setRepSel] = useState([]);
   const [form, setForm] = useState(() => formFrom(exercise));
   const [save, setSave] = useState({ busy: false, error: null, fields: {} });
+  const [ytUrl, setYtUrl] = useState("");
+  const [yt, setYt] = useState({ status: "idle", error: null });
 
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => () => previewUrl && URL.revokeObjectURL(previewUrl), [previewUrl]);
@@ -57,6 +60,37 @@ function Builder({ exerciseId, exercise }) {
     setAnalysis(null);
   }
 
+  /** YouTube: the server fetches the video once (browsers cannot read a YouTube player's
+   *  pixels), it comes back here as a file, and is processed exactly like an uploaded one. */
+  async function importFromYouTube() {
+    if (!extractYouTubeId(ytUrl)) {
+      setYt({ status: "error", error: "Paste a YouTube link (youtube.com/watch?v=…, youtu.be/… or youtube.com/shorts/…)." });
+      return;
+    }
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setYt({ status: "running", error: null });
+    try {
+      const blob = await therapistApi.importYouTubeVideo(ytUrl.trim(), { signal: ctrl.signal });
+      const f = new File([blob], `youtube-${extractYouTubeId(ytUrl)}.mp4`, { type: "video/mp4" });
+      chooseFile(f);
+      setYt({ status: "done", error: null });
+      await processFile(f);
+    } catch (err) {
+      if (err?.name === "CanceledError" || err?.name === "AbortError") return setYt({ status: "idle", error: null });
+      let message = errorMessage(err, "The video could not be imported.");
+      if (err?.response?.data instanceof Blob) {
+        try {
+          message = JSON.parse(await err.response.data.text()).message || message;
+        } catch {
+          // not JSON: keep the generic message
+        }
+      }
+      setYt({ status: "error", error: message });
+    }
+  }
+
   function analyse(frames, o) {
     const a = analyzeRecording(frames, o);
     setAnalysis(a);
@@ -66,6 +100,10 @@ function Builder({ exerciseId, exercise }) {
 
   async function processVideo() {
     if (!file) return;
+    await processFile(file);
+  }
+
+  async function processFile(file) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setExtract({ status: "running", progress: 0, error: null, detectedPct: null });
@@ -148,29 +186,41 @@ function Builder({ exerciseId, exercise }) {
             <li>One person, whole body part visible, fixed camera, no cuts or zoom.</li>
             <li>Start and finish at rest; 3-5 slow, correct repetitions.</li>
             <li>Film from the same angle patients will use (usually facing the camera).</li>
-            <li>Use a video you recorded or have the rights to use. It stays on this device.</li>
+            <li>Use a video you recorded or have the rights to use. A file stays on this device; a YouTube video is deleted from the server right after it is sent here.</li>
           </ul>
+          <Field label="YouTube link" htmlFor="ref-yt" help={`Up to ${MAX_VIDEO_SECONDS / 60} minutes. The video is fetched, analysed here, then deleted.`}>
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <input id="ref-yt" className="input" inputMode="url" autoComplete="off" placeholder="https://youtu.be/…" value={ytUrl}
+                onChange={(e) => { setYtUrl(e.target.value); setYt({ status: "idle", error: null }); }} />
+              <button type="button" className="btn secondary" disabled={!ytUrl.trim() || yt.status === "running" || extract.status === "running"} onClick={importFromYouTube}>
+                {yt.status === "running" ? "Fetching…" : "Import and process"}
+              </button>
+            </div>
+          </Field>
+          {yt.status === "running" && <p className="small muted">Fetching the video from YouTube. This can take up to a minute.</p>}
+          {yt.error && <div className="alert error mb-12">{yt.error}</div>}
+          <p className="small muted center m-0">or</p>
           <Field label="Video file" htmlFor="ref-video" help={`MP4 recommended, up to ${MAX_VIDEO_SECONDS / 60} minutes.`}>
-            <input id="ref-video" type="file" accept="video/*" className="input" onChange={(e) => chooseFile(e.target.files?.[0] || null)} />
+            <input id="ref-video" type="file" accept="video/*" className="input" onChange={(e) => { setYt({ status: "idle", error: null }); chooseFile(e.target.files?.[0] || null); }} />
           </Field>
           {previewUrl && <video src={previewUrl} controls muted playsInline style={{ width: "100%", borderRadius: 10, background: "#000" }} />}
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="row mt-12">
             <button type="button" className="btn" disabled={!file || extract.status === "running"} onClick={processVideo}>
               {extract.status === "running" ? "Processing…" : extract.status === "done" ? "Process again" : "Process video"}
             </button>
             {extract.status === "running" && <button type="button" className="btn ghost" onClick={() => { abortRef.current?.abort(); setExtract({ status: "idle", progress: 0, error: null, detectedPct: null }); }}>Cancel</button>}
           </div>
           {extract.status === "running" && (
-            <div style={{ marginTop: 12 }}>
+            <div className="mt-12">
               <div className="progress-bar" role="progressbar" aria-valuenow={Math.round(extract.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
                 <span style={{ width: `${Math.round(extract.progress * 100)}%` }} />
               </div>
               <p className="small muted">Detecting the pose in every frame ({Math.round(extract.progress * 100)}%). The first run also loads the pose model.</p>
             </div>
           )}
-          {extract.error && <div className="alert error" style={{ marginTop: 12 }}>{extract.error}</div>}
+          {extract.error && <div className="alert error mt-12">{extract.error}</div>}
           {extract.status === "done" && extract.detectedPct < 80 && (
-            <div className="alert warning" style={{ marginTop: 12 }}>A person was detected in only {extract.detectedPct}% of the frames. Check lighting and that the whole body part is in view.</div>
+            <div className="alert warning mt-12">A person was detected in only {extract.detectedPct}% of the frames. Check lighting and that the whole body part is in view.</div>
           )}
         </section>
 
@@ -205,7 +255,7 @@ function Builder({ exerciseId, exercise }) {
                 ))}
               </div>
 
-              <h3 style={{ marginTop: 14 }}>Joints to compare</h3>
+              <h3 className="mt-14">Joints to compare</h3>
               <div className="row small">
                 {analysis.usable.map((k) => (
                   <label key={k} className="switch" title={`Range in the video: ${Math.round(analysis.range[k])}°`}>
@@ -215,11 +265,10 @@ function Builder({ exerciseId, exercise }) {
                   </label>
                 ))}
               </div>
-              <p className="small muted">Joints that are not visible in most of the video cannot be used. Unchecked joints are ignored for patients.</p>
 
               {built?.error && <div className="alert error">{built.error}</div>}
               {ref && (
-                <div className="metric-grid" style={{ marginTop: 12 }}>
+                <div className="metric-grid mt-12">
                   <Metric k="Range" v={`${Math.round(ref.restValue)}° → ${Math.round(ref.peakValue)}°`} />
                   <Metric k="Rep duration" v={`${(ref.stats.meanDurationMs / 1000).toFixed(1)} s`} />
                   <Metric k="Consistency" v={ref.stats.selfDistanceDeg == null ? "1 rep" : `${ref.stats.selfDistanceDeg}° apart`} />
@@ -231,7 +280,7 @@ function Builder({ exerciseId, exercise }) {
         </section>
       </div>
 
-      <form className="card" style={{ marginTop: 16 }} onSubmit={submit} noValidate>
+      <form className="card mt-16" onSubmit={submit} noValidate>
         <h2>3. Exercise details</h2>
         <div className="grid cols-2">
           <Field label="Name" htmlFor="ref-name" error={save.fields.name}><input id="ref-name" className="input" maxLength={150} value={form.name} onChange={set("name")} /></Field>
@@ -245,8 +294,7 @@ function Builder({ exerciseId, exercise }) {
         <Field label="Description" htmlFor="ref-desc" error={save.fields.description}><textarea id="ref-desc" className="input" rows={2} maxLength={5000} value={form.description} onChange={set("description")} /></Field>
         <Field label="Instructions (one step per line)" htmlFor="ref-steps" error={save.fields.instructions}><textarea id="ref-steps" className="input" rows={3} maxLength={5000} value={form.instructions} onChange={set("instructions")} /></Field>
         <Field label="Camera setup" htmlFor="ref-cam" error={save.fields.cameraSetup}><input id="ref-cam" className="input" maxLength={500} placeholder="e.g. Face the camera, 2-3 m away, whole upper body visible" value={form.cameraSetup} onChange={set("cameraSetup")} /></Field>
-        {save.error && <div className="alert error" style={{ marginBottom: 12 }}>{save.error}</div>}
-        <p className="small muted">Matching a reference is not a clinical assessment: review the pass threshold by trying the exercise yourself before assigning it.</p>
+        {save.error && <div className="alert error mb-12">{save.error}</div>}
         <button type="submit" className="btn lg" disabled={save.busy}>{save.busy ? "Saving…" : exerciseId ? "Save new reference" : "Create exercise"}</button>
       </form>
     </main>

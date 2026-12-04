@@ -28,16 +28,16 @@ export default function VoiceSettingsPanel({ s }) {
       {!s.voiceSupported && <div className="alert warning small">This browser has no text-to-speech. Feedback is shown on screen only.</div>}
       {s.voiceSupported && voice.enabled && (
         <div className="stack" style={{ gap: 10 }}>
-          <div className="field" style={{ margin: 0 }}>
+          <div className="field m-0">
             <label htmlFor="v-rate">Speed: {voice.rate.toFixed(1)}×</label>
             <input id="v-rate" type="range" min="0.6" max="1.6" step="0.1" value={voice.rate} onChange={(e) => updateVoice({ rate: Number(e.target.value) })} />
           </div>
-          <div className="field" style={{ margin: 0 }}>
+          <div className="field m-0">
             <label htmlFor="v-vol">Volume: {Math.round(voice.volume * 100)}%</label>
             <input id="v-vol" type="range" min="0.2" max="1" step="0.1" value={voice.volume} onChange={(e) => updateVoice({ volume: Number(e.target.value) })} />
           </div>
           {langs.length > 0 && (
-            <div className="field" style={{ margin: 0 }}>
+            <div className="field m-0">
               <label htmlFor="v-lang">Language</label>
               <select id="v-lang" className="input" value={voice.lang} onChange={(e) => updateVoice({ lang: e.target.value, voiceId: null })}>
                 {!langs.includes(voice.lang) && <option value={voice.lang}>{voice.lang}</option>}
@@ -47,7 +47,7 @@ export default function VoiceSettingsPanel({ s }) {
             </div>
           )}
           {forLang.length > 0 && (
-            <div className="field" style={{ margin: 0 }}>
+            <div className="field m-0">
               <label htmlFor="v-voice">Voice</label>
               <select id="v-voice" className="input" value={voice.voiceId || ""} onChange={(e) => updateVoice({ voiceId: e.target.value || null })}>
                 <option value="">Default (on-device if available)</option>
@@ -57,7 +57,6 @@ export default function VoiceSettingsPanel({ s }) {
           )}
         </div>
       )}
-      {!voice.enabled && <p className="small muted">Spoken feedback is off; messages still appear on screen.</p>}
     </section>
   );
 }

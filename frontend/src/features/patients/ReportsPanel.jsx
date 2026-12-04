@@ -33,15 +33,11 @@ export default function ReportsPanel({ patientId }) {
     <div className="stack">
       <form className="card" onSubmit={handleGenerateReport} noValidate>
         <h2>Generate a report</h2>
-        <p className="small muted">
-          The report captures the recorded sessions for the chosen period. You then add your observations, recommendations,
-          exercise modifications and follow-up instructions, and decide whether the patient can see it.
-        </p>
         <DateRangePicker value={range} onChange={setRange} idPrefix="report" />
         <Field label="Title (optional)" htmlFor="report-title">
           <input id="report-title" className="input" maxLength={200} placeholder="e.g. 4-week review" value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
-        {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+        {state.error && <div className="alert error mb-12">{state.error}</div>}
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Generating…" : "Generate report"}</button>
       </form>
 

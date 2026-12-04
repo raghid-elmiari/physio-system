@@ -98,14 +98,6 @@ export const ASSESSMENT_STATUS_TONES = {
 
 export const ASSESSMENT_TYPE_LABELS = { INITIAL: "Initial (baseline)", FOLLOW_UP: "Follow-up" };
 
-export const VIDEO_STATUS_LABELS = {
-  PENDING: "Pending approval",
-  APPROVED: "Approved",
-  REJECTED: "Rejected",
-  REVISION_REQUESTED: "Revision requested",
-};
-
-export const VIDEO_STATUS_TONES = { PENDING: "primary", APPROVED: "success", REJECTED: "danger", REVISION_REQUESTED: "warning" };
 
 export const SOURCE_LABELS = {
   PATIENT_REPORTED: "Patient-reported",

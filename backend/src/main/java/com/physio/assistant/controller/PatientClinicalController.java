@@ -117,20 +117,4 @@ public class PatientClinicalController {
     public PatientVideoLibrary myVideos(Authentication auth) {
         return videoService.myVideos(CurrentUser.of(auth).userId());
     }
-
-    @GetMapping("/video-submissions")
-    public List<SubmissionResponse> mySubmissions(Authentication auth) {
-        return videoService.mySubmissions(CurrentUser.of(auth).userId());
-    }
-
-    @PostMapping("/video-submissions")
-    @ResponseStatus(HttpStatus.CREATED)
-    public SubmissionResponse suggestVideo(Authentication auth, @Valid @RequestBody VideoSubmissionRequest body) {
-        return videoService.submit(CurrentUser.of(auth), body);
-    }
-
-    @PutMapping("/video-submissions/{id}")
-    public SubmissionResponse resubmitVideo(Authentication auth, @PathVariable Long id, @Valid @RequestBody VideoSubmissionRequest body) {
-        return videoService.resubmit(CurrentUser.of(auth), id, body);
-    }
 }

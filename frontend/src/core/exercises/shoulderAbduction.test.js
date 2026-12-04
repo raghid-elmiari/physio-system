@@ -143,3 +143,108 @@ describe("shoulder abduction evaluator", () => {
     expect(ev.config.targetAngle).toBe(100);
   });
 });
+
+// ---------------------------------------------------------------- robustness regressions
+// Each case below failed (or would have) before the AngleFilter / progress-based plateau /
+// arm-plane check were added; see docs/EXERCISE_ANALYSIS.md "Accuracy testing".
+
+function lcg(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+function withNoise(frames, sigma, seed) {
+  const r = lcg(seed);
+  const g = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+  return frames.map((f) => ({ ...f, landmarks: f.landmarks.map((p) => ({ ...p, x: p.x + sigma * g(), y: p.y + sigma * g() })) }));
+}
+function evaluate(frames) {
+  const ev = createEvaluator();
+  const out = frames.map((f) => ev.update(f));
+  return { events: out.flatMap((o) => o.events), last: out[out.length - 1], out };
+}
+const errorCodes = (events) => events.filter((e) => e.type === "ERROR_STARTED").map((e) => e.code);
+
+describe("shoulder abduction robustness", () => {
+  for (const glitchFrames of [1, 2]) {
+    it(`ignores a ${glitchFrames}-frame landmark spike at rest (no phantom repetition)`, () => {
+      const frames = interpolateTimeline([rest(0), rest(4000)], 30);
+      const i = frames.findIndex((f) => f.t > 2000);
+      for (let k = 0; k < glitchFrames; k++) {
+        frames[i + k] = { ...frames[i + k], landmarks: syntheticFrontPose({ leftAbduction: 90, rightAbduction: 90 }) };
+      }
+      const { events, last } = evaluate(frames);
+      expect(events.some((e) => e.type === "REP_INCOMPLETE" || e.type === "REP_COMPLETED")).toBe(false);
+      expect(last.incompleteReps).toBe(0);
+      expect(last.phase).toBe("REST");
+    });
+  }
+
+  it("does not tell a slow but steadily rising patient to lift higher", () => {
+    // ~10 deg/s: well under the old 15 deg/s "stalled" speed threshold, but still progressing.
+    const kf = [rest(0), rest(1000), { at: 8800, leftAbduction: 88, rightAbduction: 88 }, { at: 10500, leftAbduction: 88, rightAbduction: 88 }, rest(13000), rest(13600)];
+    const { events, last } = evaluate(interpolateTimeline(kf, 30));
+    expect(errorCodes(events)).toEqual([]);
+    expect(last.repCount).toBe(1);
+    expect(last.correctReps).toBe(1);
+  });
+
+  it("tolerates a short pause mid-raise and still counts the repetition", () => {
+    const mid = { leftAbduction: 55, rightAbduction: 55 };
+    const up = { leftAbduction: 88, rightAbduction: 88 };
+    const kf = [rest(0), rest(1000), { at: 2000, ...mid }, { at: 2800, ...mid }, { at: 3600, ...up }, { at: 5000, ...up }, rest(6500), rest(7000)];
+    const { events, last } = evaluate(interpolateTimeline(kf, 30));
+    expect(errorCodes(events)).toEqual([]);
+    expect(last.repCount).toBe(1);
+  });
+
+  it("still flags a genuine stall below shoulder height", () => {
+    const mid = { leftAbduction: 60, rightAbduction: 60 };
+    const kf = [rest(0), rest(1000), { at: 2200, ...mid }, { at: 4500, ...mid }, rest(5800), rest(6300)];
+    const { events } = evaluate(interpolateTimeline(kf, 30));
+    expect(errorCodes(events)).toContain("RANGE_TOO_LOW");
+  });
+
+  it("flags arms raised forward instead of sideways and marks the repetition incorrect", () => {
+    const up = { leftAbduction: 100, rightAbduction: 100, leftForward: 60, rightForward: 60 };
+    const kf = [rest(0), rest(1000), { at: 2500, ...up }, { at: 4000, ...up }, rest(5500), rest(6000)];
+    const { events, last } = evaluate(interpolateTimeline(kf, 30));
+    expect(errorCodes(events)).toContain("ARM_FORWARD");
+    expect(last.correctReps).toBe(0);
+  });
+
+  it("names the arm that drifts forward", () => {
+    const up = { leftAbduction: 88, rightAbduction: 88, rightForward: 60 };
+    const kf = [rest(0), rest(1000), { at: 2500, ...up }, { at: 4000, ...up }, rest(5500), rest(6000)];
+    const { events } = evaluate(interpolateTimeline(kf, 30));
+    const e = events.find((x) => x.type === "ERROR_STARTED" && x.code === "ARM_FORWARD");
+    expect(e.message).toMatch(/right arm/);
+  });
+
+  it("accepts a raise up to ~30 degrees forward of the frontal plane (scapular plane)", () => {
+    const up = { leftAbduction: 88, rightAbduction: 88, leftForward: 30, rightForward: 30 };
+    const kf = [rest(0), rest(1000), { at: 2500, ...up }, { at: 4000, ...up }, rest(5500), rest(6000)];
+    const { events, last } = evaluate(interpolateTimeline(kf, 30));
+    expect(errorCodes(events)).toEqual([]);
+    expect(last.correctReps).toBe(1);
+  });
+
+  for (const sigma of [0.006, 0.012]) {
+    it(`counts every clean repetition with no false corrections under landmark noise (sigma=${sigma})`, () => {
+      const kf = [rest(0), rest(1000), ...goodRepKeyframes(1200), ...goodRepKeyframes(6300), ...goodRepKeyframes(11400)];
+      for (let seed = 1; seed <= 15; seed++) {
+        const { events, last } = evaluate(withNoise(interpolateTimeline(kf, 30), sigma, seed));
+        expect(last.repCount).toBe(3);
+        expect(last.correctReps).toBe(3);
+        expect(errorCodes(events)).toEqual([]);
+      }
+    });
+  }
+
+  it("never counts the same repetition twice while holding or hovering at the top", () => {
+    const up = { leftAbduction: 88, rightAbduction: 88 };
+    const kf = [rest(0), rest(1000), { at: 2500, ...up }, { at: 3500, leftAbduction: 80, rightAbduction: 80 }, { at: 4500, ...up }, { at: 9000, ...up }, rest(10500), rest(11000)];
+    const { events, last } = evaluate(withNoise(interpolateTimeline(kf, 30), 0.006, 3));
+    expect(events.filter((e) => e.type === "REP_COMPLETED")).toHaveLength(1);
+    expect(last.repCount).toBe(1);
+  });
+});

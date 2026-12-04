@@ -11,7 +11,6 @@ function withoutBlanks(params) {
 
 export const authApi = {
   login: (email, password) => data(client.post("/auth/login", { email, password })),
-  register: (body) => data(client.post("/auth/register", body)),
   logout: (refreshToken) => data(client.post("/auth/logout", { refreshToken })),
 };
 
@@ -46,6 +45,11 @@ export const therapistApi = {
   patients: (filters = {}) => data(client.get("/therapist/patients", { params: withoutBlanks(filters) })),
   linkPatient: (email) => data(client.post("/therapist/patients", { email })),
   createPatient: (body) => data(client.post("/therapist/patients/new", body)),
+  colleagues: () => data(client.get("/therapist/colleagues")),
+  transferPatient: (patientId, therapistId, reason) => data(client.put(`/therapist/patients/${patientId}/therapist`, { therapistId, reason })),
+  // Fetches a YouTube video (server-side, deleted after) so the pose model can run over it here.
+  importYouTubeVideo: (url, { signal } = {}) =>
+    data(client.post("/therapist/reference-videos/youtube", { url }, { responseType: "blob", timeout: 240000, signal })),
   patient: (id) => data(client.get(`/therapist/patients/${id}`)),
   updatePatient: (id, body) => data(client.put(`/therapist/patients/${id}`, body)),
   setAccountStatus: (id, status) => data(client.put(`/therapist/patients/${id}/account-status`, { status })),
@@ -98,12 +102,6 @@ export const therapistApi = {
   rehabProgress: (patientId, from, to) => data(client.get(`/therapist/patients/${patientId}/rehab-progress`, { params: withoutBlanks({ from, to }) })),
 
   // YouTube suggestions, library videos and patient resources
-  videoSubmissions: (status) => data(client.get("/therapist/videos/submissions", { params: withoutBlanks({ status }) })),
-  videoSubmission: (id) => data(client.get(`/therapist/videos/submissions/${id}`)),
-  approveVideo: (id, body) => data(client.post(`/therapist/videos/submissions/${id}/approve`, body)),
-  rejectVideo: (id, reason) => data(client.post(`/therapist/videos/submissions/${id}/reject`, { reason })),
-  requestVideoRevision: (id, reason) => data(client.post(`/therapist/videos/submissions/${id}/request-revision`, { reason })),
-  videoHistory: () => data(client.get("/therapist/videos/history")),
   videoLibrary: (exerciseId) => data(client.get("/therapist/videos/library", { params: withoutBlanks({ exerciseId }) })),
   addLibraryVideo: (body) => data(client.post("/therapist/videos/library", body)),
   linkLibraryVideo: (id, exerciseId) => data(client.put(`/therapist/videos/library/${id}`, { exerciseId })),
@@ -131,9 +129,6 @@ export const patientApi = {
   logPerformance: (body) => data(client.post("/patient/performances", body)),
   rehabProgress: (from, to) => data(client.get("/patient/rehab-progress", { params: withoutBlanks({ from, to }) })),
   videos: () => data(client.get("/patient/videos")),
-  videoSubmissions: () => data(client.get("/patient/video-submissions")),
-  suggestVideo: (body) => data(client.post("/patient/video-submissions", body)),
-  resubmitVideo: (id, body) => data(client.put(`/patient/video-submissions/${id}`, body)),
 };
 
 /** Administrator API (ADMIN only). */
@@ -141,7 +136,8 @@ export const adminApi = {
   stats: () => data(client.get("/admin/stats")),
   users: (filters = {}) => data(client.get("/admin/users", { params: withoutBlanks(filters) })),
   createUser: (body) => data(client.post("/admin/users", body)),
-  changeRole: (id, role, reason) => data(client.put(`/admin/users/${id}/role`, { role, reason })),
+  changeRole: (id, role, reason, confirmClinicalHistory = false) => data(client.put(`/admin/users/${id}/role`, { role, reason, confirmClinicalHistory })),
+  clinicalRecords: (id) => data(client.get(`/admin/users/${id}/clinical-records`)),
   changeStatus: (id, status, reason) => data(client.put(`/admin/users/${id}/status`, { status, reason })),
   assignTherapist: (patientId, therapistId, reason) => data(client.put(`/admin/patients/${patientId}/therapist`, { therapistId, reason })),
   workloads: () => data(client.get("/admin/therapists/workload")),

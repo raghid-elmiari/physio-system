@@ -2,6 +2,7 @@ package com.physio.assistant.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -36,8 +37,15 @@ public class UserDtos {
             int activeAssignments, LocalDateTime lastSessionAt,
             String accountStatus, String rehabStatus,
             String phone, LocalDate dateOfBirth, String primaryCondition,
-            LocalDateTime registeredAt
-    ) {}
+            LocalDateTime registeredAt,
+            /** Only on account creation: whether the sign-in details were emailed to the patient. */
+            Boolean welcomeEmailSent
+    ) {
+        public PatientSummary withWelcomeEmailSent(boolean sent) {
+            return new PatientSummary(id, firstName, lastName, email, activeAssignments, lastSessionAt, accountStatus, rehabStatus,
+                    phone, dateOfBirth, primaryCondition, registeredAt, sent);
+        }
+    }
 
     public record LinkPatientRequest(@NotBlank(message = "Patient email is required") String email) {}
 
@@ -55,6 +63,7 @@ public class UserDtos {
             @Pattern(regexp = PASSWORD_RULE, message = "Password must contain at least one letter and one number")
             String temporaryPassword,
             @Pattern(regexp = PHONE_RULE, message = "Enter a valid phone number") String phone,
+            @NotNull(message = "Date of birth is required")
             @Past(message = "Date of birth must be in the past") LocalDate dateOfBirth,
             @Size(max = 255) String primaryCondition,
             @Pattern(regexp = REHAB_STATUS_RULE, message = "Unknown rehabilitation status") String rehabStatus
@@ -64,6 +73,7 @@ public class UserDtos {
             @NotBlank(message = "First name is required") @Size(max = 100) String firstName,
             @NotBlank(message = "Last name is required") @Size(max = 100) String lastName,
             @Pattern(regexp = PHONE_RULE, message = "Enter a valid phone number") String phone,
+            @NotNull(message = "Date of birth is required")
             @Past(message = "Date of birth must be in the past") LocalDate dateOfBirth,
             @Size(max = 255) String primaryCondition,
             @NotBlank(message = "Rehabilitation status is required")

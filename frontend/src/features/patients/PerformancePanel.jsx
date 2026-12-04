@@ -19,7 +19,7 @@ export default function PerformancePanel({ patientId }) {
     <div className="stack">
       <section className="card">
         <DateRangePicker value={range} onChange={setRange} idPrefix="perf" />
-        {!validRange && <p className="small" style={{ color: "var(--danger)" }}>Choose a start date on or before the end date.</p>}
+        {!validRange && <p className="small danger-text">Choose a start date on or before the end date.</p>}
       </section>
       {performance.loading && <Spinner label="Loading performance…" />}
       {performance.error && <ErrorState message={performance.error} onRetry={performance.reload} />}

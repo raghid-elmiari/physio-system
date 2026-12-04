@@ -61,17 +61,20 @@ video never leaves the patient's device (only derived metrics are stored).
    the backend.
 4. The camera needs HTTPS, which Vercel provides.
 
-## 4. First physiotherapist account
+## 4. First administrator account
 
-Self-registration always creates a PATIENT. To create the first physiotherapist, register
-normally in the app, then in Supabase → SQL editor:
+There is no self-registration: nobody can create their own account, and every account is
+created by an administrator under **Users**. Create the first administrator once in
+Supabase → SQL editor (pick a strong password; it is stored as a bcrypt hash):
 
 ```sql
-UPDATE users SET role = 'THERAPIST', rehab_status = NULL WHERE email = 'you@clinic.com';
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+INSERT INTO users (first_name, last_name, email, password_hash, role, status)
+VALUES ('Clinic', 'Admin', 'admin@your-clinic.com', crypt('choose-a-strong-password', gen_salt('bf', 10)), 'ADMIN', 'ACTIVE');
 ```
 
-The change applies immediately: roles are read from the database on every request.
-After that the physiotherapist creates patient accounts from **Patients → Add new patient**.
+Sign in with it, then create physiotherapist and patient accounts under **Users** and
+assign patients to physiotherapists under **Assignments**.
 
 ## 5. Existing data / migration plan
 
@@ -103,3 +106,19 @@ did apply it some other way, run `flyway repair` once to accept the new checksum
 `V4_1__row_level_security_new_tables.sql` applies the same lock-down to the tables added in V4.
 Verified on PostgreSQL 16: V1 → V4.1 apply on an empty database and Hibernate schema
 validation passes.
+
+## Welcome emails (optional)
+
+When an administrator or physiotherapist creates an account, the new user can receive an email
+with the sign-in link, their email and the temporary password. Set these backend variables:
+
+| Variable | Example |
+|---|---|
+| `MAIL_HOST` | `smtp.gmail.com` |
+| `MAIL_PORT` | `587` |
+| `MAIL_USERNAME` | `clinic@gmail.com` |
+| `MAIL_PASSWORD` | a Gmail App Password (Google account > Security > App passwords) |
+| `MAIL_FROM` | `clinic@gmail.com` |
+| `APP_PUBLIC_URL` | your Vercel address, e.g. `https://physio.vercel.app` |
+
+Without `MAIL_HOST` no email is sent and the app tells staff to share the details themselves.

@@ -105,8 +105,8 @@ Open http://localhost:5173 and sign in:
 | Therapist (linked to that patient) | `therapist@demo.local` | value of `DEMO_USER_PASSWORD` |
 | Administrator | `admin@demo.local` | value of `DEMO_USER_PASSWORD` |
 
-Or register a new patient account. Therapist and admin accounts are not self-service: the
-administrator creates them under **Users** (or use the seeded accounts). The administrator
+There is no self-registration: every account (patient, physiotherapist or administrator) is
+created by the administrator under **Users** (or use the seeded accounts). The administrator
 assigns each patient to a physiotherapist under **Assignments**. The therapist lands on the
 **physiotherapist dashboard** and manages assessments, prescriptions (with personal targets and
 an explicit approval step), progress, videos and reports under **Patients**. See
@@ -178,7 +178,7 @@ curl -s "$B/progress?days=30" -H "Authorization: Bearer $TOKEN"
 
 | Method & path | Who | Purpose |
 |---|---|---|
-| `POST /api/auth/register` · `login` · `refresh` · `logout` | public | account, tokens (refresh tokens rotate; reuse revokes all) |
+| `POST /api/auth/login` · `refresh` · `logout` | public | tokens (refresh tokens rotate; reuse revokes all). `register` is closed and answers 403: accounts come from `POST /api/admin/users` |
 | `GET/PUT /api/users/me`, `PUT /api/users/me/password` | user | profile, password change (signs out other devices) |
 | `GET /api/exercises`, `GET /api/exercises/{id}` | user | catalog incl. instructions + `analysisConfig` thresholds |
 | `GET /api/assignments` | patient | the patient's program, each with status and whether it can be started |

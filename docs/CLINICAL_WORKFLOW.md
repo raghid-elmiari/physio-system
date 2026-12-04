@@ -21,9 +21,9 @@ ADMIN creates accounts and assigns each patient to one physiotherapist
 |---|---|---|---|
 | Users, roles, activation, assignments, audit log | yes | no (403) | no (403) |
 | Patients' records | all (read) | assigned patients only (others: 404) | own only |
-| Approve assessments / prescriptions / videos, resume prescriptions, share videos | no (403) | **assigned patients only** | never |
+| Approve assessments / prescriptions / videos, resume prescriptions, share videos | yes (any patient) | **assigned patients only** | never |
 | Exercise library (create, edit, archive) | yes | yes | read only |
-| Assessments, performance logging, video suggestions | – | records on behalf of patients | own |
+| Assessments, performance logging | – | records on behalf of patients | own |
 
 * Roles: `SecurityConfig` (`/api/admin/**` ADMIN, `/api/therapist/**` THERAPIST or ADMIN,
   `/api/patient/**` PATIENT). Role and account status are read from the database on every request.

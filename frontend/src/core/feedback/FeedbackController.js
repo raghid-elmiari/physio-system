@@ -113,6 +113,9 @@ export class FeedbackController {
           }
           break;
         }
+        case "TARGET_ADAPTED":
+          out.push(this.make(t, "prompt", e.message, PRIORITY.INCOMPLETE, { maxAgeMs: 6000 }));
+          break;
         case "READY":
           if (!this.readyAnnounced && this.prompts.ready) {
             this.readyAnnounced = true;

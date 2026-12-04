@@ -40,12 +40,12 @@ function ApproveBox({ prescription, onCancel, onDone }) {
     }
   }
   return (
-    <div className="confirm-box" style={{ marginTop: 10 }}>
+    <div className="confirm-box mt-10">
       <label className="switch"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} /> I have assessed this patient and they are clinically ready for {prescription.exercise.name} at this dose.</label>
       <Field label="Approval note (optional)" htmlFor={`appr-${prescription.id}`}>
         <input id={`appr-${prescription.id}`} className="input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      {state.error && <div className="alert error small" style={{ marginBottom: 8 }}>{state.error}</div>}
+      {state.error && <div className="alert error small mb-8">{state.error}</div>}
       <div className="row">
         <button type="button" className="btn sm" disabled={!ready || state.busy} onClick={approve}>{state.busy ? "Approving…" : "Approve prescription"}</button>
         <button type="button" className="btn ghost sm" onClick={onCancel}>Cancel</button>
@@ -105,8 +105,7 @@ export default function PrescriptionPanel({ patientId, onProgramChanged, canDeci
           <h2>Current program</h2>
           {!editor && <button type="button" className="btn sm" onClick={() => setEditor({ mode: "new" })}>Prescribe exercise</button>}
         </div>
-        {actionError && <div className="alert error" style={{ marginBottom: 12 }}>{actionError}</div>}
-        {!canDecide && <div className="alert info small" style={{ marginBottom: 12 }}>Only the patient&apos;s assigned physiotherapist can approve or resume prescriptions.</div>}
+        {actionError && <div className="alert error mb-12">{actionError}</div>}
         {prescriptions.loading && <Spinner />}
         {prescriptions.error && <ErrorState message={prescriptions.error} onRetry={prescriptions.reload} />}
         {prescriptions.data && current.length === 0 && (
@@ -308,8 +307,6 @@ function PrescriptionForm({ patientId, exercises, baseline, editor, onCancel, on
   return (
     <form className="card" onSubmit={handleSavePrescription} noValidate>
       <h2>{editing ? `Edit prescription: ${editor.prescription.exercise.name}` : "Prescribe an exercise"}</h2>
-      {editing && <p className="small muted">Saving creates a new version of this prescription; the current one is kept in the history.</p>}
-      {!editing && <p className="small muted">New prescriptions wait for your approval before the patient can start them.</p>}
       <Field label="Exercise" htmlFor="rx-exercise" error={state.fields.exerciseId}>
         <select id="rx-exercise" className="input" value={form.exerciseId} disabled={editing} onChange={setText("exerciseId")}>
           <option value="">Choose from the library…</option>
@@ -318,7 +315,7 @@ function PrescriptionForm({ patientId, exercises, baseline, editor, onCancel, on
       </Field>
       {selectedExercise?.description && <p className="small muted">{selectedExercise.description}</p>}
 
-      <div className="grid cols-3" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-3 row-tight">
         <Field label="Repetitions" htmlFor="rx-reps" error={state.fields.targetReps}><input id="rx-reps" type="number" min="1" max="100" className="input" value={form.targetReps} onChange={setNumber("targetReps")} /></Field>
         <Field label="Sets" htmlFor="rx-sets" error={state.fields.setsPerSession}><input id="rx-sets" type="number" min="1" max="10" className="input" value={form.setsPerSession} onChange={setNumber("setsPerSession")} /></Field>
         <Field label="Sessions per week" htmlFor="rx-week" error={state.fields.sessionsPerWeek}><input id="rx-week" type="number" min="1" max="21" className="input" value={form.sessionsPerWeek} onChange={setNumber("sessionsPerWeek")} /></Field>
@@ -334,9 +331,8 @@ function PrescriptionForm({ patientId, exercises, baseline, editor, onCancel, on
         <Field label="End date" htmlFor="rx-end" error={state.fields.endDate} help="Optional"><input id="rx-end" type="date" className="input" value={form.endDate} onChange={setText("endDate")} /></Field>
       </div>
       {params.length > 0 && (
-        <fieldset className="measure-field" style={{ marginBottom: 14 }}>
+        <fieldset className="measure-field mb-14">
           <legend>Personal targets</legend>
-          <p className="small muted" style={{ margin: 0 }}>Leave a measurement empty for no target. The patient cannot change these, and nothing increases them automatically.</p>
           <MeasurementFields parameters={params} values={form.targets} onChange={(targets) => setForm({ ...form, targets })} errors={state.targets} idPrefix="rx-t" baseline={baseline} />
         </fieldset>
       )}
@@ -346,7 +342,7 @@ function PrescriptionForm({ patientId, exercises, baseline, editor, onCancel, on
       <Field label="Exercise instructions" htmlFor="rx-instr" error={state.fields.instructions} help="A copy for this patient; editing the library later does not change it.">
         <textarea id="rx-instr" className="input" rows={3} maxLength={4000} value={form.instructions} onChange={setText("instructions")} />
       </Field>
-      <div className="grid cols-2" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-2 row-tight">
         <Field label="Safety instructions" htmlFor="rx-safety" error={state.fields.safetyInstructions}>
           <textarea id="rx-safety" className="input" rows={2} maxLength={1000} value={form.safetyInstructions} onChange={setText("safetyInstructions")} />
         </Field>
@@ -359,7 +355,7 @@ function PrescriptionForm({ patientId, exercises, baseline, editor, onCancel, on
           <input id="rx-reason" className="input" maxLength={500} value={form.changeReason} onChange={setText("changeReason")} />
         </Field>
       )}
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Saving…" : editing ? "Save new version" : "Save prescription"}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>

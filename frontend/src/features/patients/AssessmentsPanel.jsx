@@ -72,10 +72,9 @@ function RecordAssessment({ patientId, type, onCancel }) {
   return (
     <section className="card">
       <h2>Record {type === "INITIAL" ? "initial (baseline)" : "follow-up"} assessment</h2>
-      <p className="small muted">Values are saved as therapist-measured. You review and approve it on the next screen.</p>
       {exercises.loading ? <Spinner /> : <AssessmentForm form={form} onChange={setForm} exercises={assessable} notesLabel="Clinical notes" />}
-      {state.error && <div className="alert error" style={{ marginTop: 12 }}>{state.error}</div>}
-      <div className="row" style={{ marginTop: 12 }}>
+      {state.error && <div className="alert error mt-12">{state.error}</div>}
+      <div className="row mt-12">
         <button type="button" className="btn" disabled={state.busy} onClick={save}>{state.busy ? "Saving…" : "Save for review"}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
       </div>

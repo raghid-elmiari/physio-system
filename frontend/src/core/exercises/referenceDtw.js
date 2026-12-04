@@ -18,8 +18,9 @@
 
 import { assessTracking } from "../analysis/tracking.js";
 import { ErrorDetector } from "../analysis/ErrorDetector.js";
+import { StallDetector } from "../analysis/StallDetector.js";
 import { dtw, featureDeviations, resample } from "../analysis/dtw.js";
-import { Ema, RateEstimator } from "../pose/geometry.js";
+import { AngleFilter, RateEstimator } from "../pose/geometry.js";
 import { FEATURES, FEATURE_KEYS, computeFeatures, deviationCode, landmarksFor } from "../reference/features.js";
 import { ENVELOPE_BINS } from "../reference/buildReference.js";
 
@@ -40,7 +41,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   minSpeedLimitDegPerSec: 90,
   tempoFastRatio: 0.55, // repetition shorter than 55% of the reference duration
   tempoSlowRatio: 2.2,
-  plateauMs: 1200,
+  plateauMs: 1200, // no progress for this long below minPeakProgress = "go further"
+  plateauMinGain: 0.04, // progress gain (fraction of the reference range) that counts as still moving
   startHoldMs: 500,
   errorPersistMs: 500,
   trackingGraceMs: 600,
@@ -127,7 +129,7 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
   const refDuration = ref.stats?.meanDurationMs ?? mean(ref.reps.map((r) => r.durationMs));
   const required = landmarksFor(keys);
   const errors = new ErrorDetector(ERROR_CATALOG, { persistMs: cfg.errorPersistMs });
-  const smooth = Object.fromEntries(keys.map((k) => [k, new Ema(0.5)]));
+  const smooth = Object.fromEntries(keys.map((k) => [k, new AngleFilter()]));
   const rate = new RateEstimator(200);
   const progressOf = (v) => (v - ref.restValue) / span;
 
@@ -233,7 +235,8 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
           st.phase = "MOVING";
           let from = st.pre.length - 1;
           while (from > 0 && st.pre[from].p >= cfg.endProgress) from--;
-          st.rep = { start: t, frames: st.pre.slice(from).map((f) => f.vector), peakP: p, peak: x, errors: new Set(), plateauSince: null };
+          st.rep = { start: t, frames: st.pre.slice(from).map((f) => f.vector), peakP: p, peak: x, errors: new Set(),
+            stall: new StallDetector({ windowMs: cfg.plateauMs, minGain: cfg.plateauMinGain }) };
           st.pre = [];
         }
         break;
@@ -246,11 +249,11 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
           rep.peak = x;
         }
         if (st.phase === "MOVING" && p < rep.peakP - 0.2) st.phase = "RETURNING";
-        if (st.phase === "MOVING" && rep.peakP < cfg.minPeakProgress && Math.abs(speed) < 15) {
-          rep.plateauSince ??= t;
-          if (t - rep.plateauSince >= cfg.plateauMs) conditions.push({ code: "RANGE_TOO_LOW" });
-        } else {
-          rep.plateauSince = null;
+        // Stall judged on progress over a sliding window, not instantaneous speed: a slow,
+        // steady movement is fine, a creep at the limit is a stall.
+        const stalled = rep.stall.update(t, p);
+        if (st.phase === "MOVING" && rep.peakP < cfg.minPeakProgress && stalled) {
+          conditions.push({ code: "RANGE_TOO_LOW" });
         }
         if (p < cfg.endProgress) {
           st.phase = "REST";
@@ -352,7 +355,7 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
     st.scores.push(matchScore);
     st.lastRep = { repNumber: st.repCount, dtwDeg, matchScore, tempo: round1(tempo), correct, findings };
 
-    events.push({ type: "REP_COMPLETED", t, repNumber: st.repCount, correct, errors: errorCodes, peakAngle: round1(rep.peak), durationMs, dtwDeg, matchScore });
+    events.push({ type: "REP_COMPLETED", t, repNumber: st.repCount, correct, score: Math.round(matchScore), errors: errorCodes, peakAngle: round1(rep.peak), durationMs, dtwDeg, matchScore });
     // Explain a repetition that was off but had no live correction (e.g. tempo or overall shape).
     const explain = findings.find((c) => !rep.errors.has(c));
     if (explain) events.push({ type: "REP_FEEDBACK", t, repNumber: st.repCount, code: explain, message: ERROR_CATALOG[explain].message });
@@ -372,6 +375,8 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
         meanPeakPrimaryDeg: st.peaks.length ? round1(mean(st.peaks)) : null,
         meanDtwDeg: st.distances.length ? round1(mean(st.distances)) : null,
         meanMatchScore: st.scores.length ? Math.round(mean(st.scores)) : null,
+        // Session "accuracy": how closely the repetitions matched the therapist's recording.
+        formScorePct: st.scores.length ? Math.round(mean(st.scores) * 10) / 10 : null,
         dtwThresholdDeg: threshold,
         incompleteReps: st.incompleteReps,
       };

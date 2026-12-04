@@ -44,7 +44,7 @@ export default function History() {
       </div>
 
       {pending.length > 0 && (
-        <div className="alert warning" style={{ marginBottom: 16 }}>
+        <div className="alert warning mb-16">
           {pending.length} session{pending.length > 1 ? "s" : ""} recorded offline {pending.length > 1 ? "are" : "is"} waiting to upload. They will appear here once the server is reachable.
         </div>
       )}

@@ -43,7 +43,7 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
-      <div className="grid cols-2" style={{ marginTop: 16 }}>
+      <div className="grid cols-2 mt-16">
         <section className="card">
           <div className="card-head"><h2>Therapist workload</h2><Link className="small" to="/admin/assignments">Manage</Link></div>
           {workloads.loading && <Spinner />}

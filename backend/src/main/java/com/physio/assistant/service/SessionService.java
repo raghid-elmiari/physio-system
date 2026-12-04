@@ -1,5 +1,6 @@
 package com.physio.assistant.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -331,7 +332,12 @@ public class SessionService {
         saveClientEvents(session, req.events());
 
         BigDecimal accuracy;
-        if (correct != null) {
+        Double formScore = formScore(req.metrics());
+        if (formScore != null) {
+            // On-device per-repetition form score (0-100, partial credit for small or brief faults),
+            // averaged over the counted repetitions. See frontend core/exercises/repScore.js.
+            accuracy = BigDecimal.valueOf(formScore).setScale(2, RoundingMode.HALF_UP);
+        } else if (correct != null) {
             // On-device rule-based evaluation: share of counted reps performed without a persistent error.
             accuracy = reps == 0 ? BigDecimal.ZERO
                     : BigDecimal.valueOf(correct * 100.0 / reps).setScale(2, RoundingMode.HALF_UP);
@@ -413,12 +419,22 @@ public class SessionService {
                 parse(r.getMetricsJson()), s.getStartedAt(), r.getGeneratedAt());
     }
 
+    /** metrics.formScorePct when the device sent a valid one, else null. */
+    private static Double formScore(JsonNode metrics) {
+        if (metrics == null || !metrics.hasNonNull("formScorePct") || !metrics.get("formScorePct").isNumber()) return null;
+        double v = metrics.get("formScorePct").asDouble();
+        return Double.isFinite(v) && v >= 0 && v <= 100 ? v : null;
+    }
+
     public SessionResponse toResponse(Session s) {
         return new SessionResponse(
                 s.getId(), s.getExercise().getId(), s.getExercise().getName(),
                 s.getAssignment() == null ? null : s.getAssignment().getId(),
                 s.getStatus().name(), s.getRoundsRequested(), s.getRoundsCompleted(), s.getCorrectReps(),
-                s.getDurationSeconds(), s.getClientSessionId(), s.getStartedAt(), s.getEndedAt()
+                s.getDurationSeconds(), s.getClientSessionId(), s.getStartedAt(), s.getEndedAt(),
+                s.getStatus() == Session.Status.COMPLETED
+                        ? reportRepository.findBySessionId(s.getId()).map(r -> r.getAccuracyPct() == null ? null : r.getAccuracyPct().doubleValue()).orElse(null)
+                        : null
         );
     }
 

@@ -33,7 +33,8 @@ public class SessionDtos {
             Integer durationSeconds,
             String clientSessionId,
             LocalDateTime startedAt,
-            LocalDateTime endedAt
+            LocalDateTime endedAt,
+            Double accuracyPct // average per-repetition form score, from the session report
     ) {}
 
     /** One on-device analysis event (rep completed, movement error, ...). */

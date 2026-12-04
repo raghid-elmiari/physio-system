@@ -39,6 +39,7 @@ public class TherapistService {
     private final AuthService authService;
     private final PatientAccessPolicy accessPolicy;
     private final PasswordEncoder passwordEncoder;
+    private final AccountEmailService accountEmailService;
     private final AuditService auditService;
     private final NotificationService notificationService;
 
@@ -47,7 +48,8 @@ public class TherapistService {
                             ExerciseService exerciseService, SessionService sessionService,
                             ProgressService progressService, AuthService authService,
                             PatientAccessPolicy accessPolicy, PasswordEncoder passwordEncoder,
-                            AuditService auditService, NotificationService notificationService) {
+                            AuditService auditService, NotificationService notificationService,
+                            AccountEmailService accountEmailService) {
         this.userRepository = userRepository;
         this.assignmentRepository = assignmentRepository;
         this.sessionRepository = sessionRepository;
@@ -60,6 +62,7 @@ public class TherapistService {
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.accountEmailService = accountEmailService;
     }
 
     // ---------------------------------------------------------------- caseload & profiles
@@ -100,9 +103,7 @@ public class TherapistService {
     @Transactional
     public PatientSummary createPatient(AuthPrincipal therapist, CreatePatientRequest request) {
         String email = AuthService.normalizeEmail(request.email());
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw ApiException.conflict("An account with this email already exists. Use \"Link existing patient\" instead.");
-        }
+        authService.assertEmailAvailable(email, "An account with this email already exists. Use \"Link existing patient\" instead.");
         User patient = new User();
         patient.setFirstName(request.firstName().trim());
         patient.setLastName(request.lastName().trim());
@@ -118,7 +119,8 @@ public class TherapistService {
         patient = userRepository.save(patient);
         auditService.record(therapist, "PATIENT_CREATED", "USER", patient.getId(), patient,
                 "Created patient account " + patient.getFullName(), null);
-        return toSummary(patient);
+        boolean emailed = accountEmailService.sendWelcome(patient, request.temporaryPassword());
+        return toSummary(patient).withWelcomeEmailSent(emailed);
     }
 
     @Transactional(readOnly = true)
@@ -351,7 +353,7 @@ public class TherapistService {
                 patient.getStatus().name(),
                 patient.getRehabStatus() == null ? null : patient.getRehabStatus().name(),
                 patient.getPhone(), patient.getDateOfBirth(), patient.getPrimaryCondition(),
-                patient.getCreatedAt());
+                patient.getCreatedAt(), null);
     }
 
     private static NoteResponse toNoteResponse(TherapistNote note, AuthPrincipal viewer) {

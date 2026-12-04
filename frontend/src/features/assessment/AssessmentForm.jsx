@@ -94,8 +94,8 @@ export function AssessmentReadOnly({ assessment, renderMeasurementActions, showS
                 <tbody>
                   {item.measurements.filter((m) => showSuperseded || !m.superseded).map((m) => (
                     <tr key={m.id} style={m.superseded ? { opacity: 0.55 } : undefined}>
-                      <td className="primary">{m.label}{m.superseded && <span className="badge" style={{ marginLeft: 6 }}>Corrected</span>}</td>
-                      <td data-label="Value">{formatMeasured(m)}{m.flagged && <span className="badge warning" title={m.flagReason} style={{ marginLeft: 6 }}>Check</span>}</td>
+                      <td className="primary">{m.label}{m.superseded && <span className="badge ml-6">Corrected</span>}</td>
+                      <td data-label="Value">{formatMeasured(m)}{m.flagged && <span className="badge warning ml-6" title={m.flagReason}>Check</span>}</td>
                       <td data-label="Expected">{formatExpected(m) ?? "—"}</td>
                       <td data-label="Difference">{m.differenceFromExpected != null ? formatValue(m.differenceFromExpected, m.unit) : "—"}</td>
                       <td data-label="Source"><SourceBadge source={m.source} />{m.note ? <div className="small muted">“{m.note}”{m.recordedBy ? ` – ${m.recordedBy}` : ""}</div> : null}</td>

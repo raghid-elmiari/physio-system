@@ -49,6 +49,11 @@ public class AdminController {
         return adminService.changeRole(CurrentUser.of(auth), id, request);
     }
 
+    @GetMapping("/users/{id}/clinical-records")
+    public ClinicalRecordSummary clinicalRecords(@PathVariable Long id) {
+        return adminService.clinicalRecords(id);
+    }
+
     @PutMapping("/users/{id}/status")
     public AdminUserResponse changeStatus(Authentication auth, @PathVariable Long id, @Valid @RequestBody ChangeStatusRequest request) {
         return adminService.changeStatus(CurrentUser.of(auth), id, request);

@@ -59,7 +59,7 @@ export default function PatientReportPage() {
           </button>
         </div>
       </div>
-      {actionState.error && <div className="alert error no-print" style={{ marginBottom: 12 }}>{actionState.error}</div>}
+      {actionState.error && <div className="alert error no-print mb-12">{actionState.error}</div>}
 
       <PatientReportDocument
         report={r}
@@ -67,7 +67,7 @@ export default function PatientReportPage() {
         assessmentEditor={<AssessmentEditor key={r.updatedAt} report={r} onSaved={report.reload} />}
       />
 
-      <div className="row no-print" style={{ marginTop: 16 }}>
+      <div className="row no-print mt-16">
         <span className="spacer small muted">Last updated {formatDateTime(r.updatedAt)}</span>
         <button type="button" className="btn ghost danger-text" onClick={handleDeleteReport}>Delete report</button>
       </div>
@@ -101,8 +101,8 @@ function AssessmentEditor({ report, onSaved }) {
               onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
           </Field>
         ))}
-        {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
-        {state.saved && <div className="alert success" style={{ marginBottom: 12 }}>Assessment saved.</div>}
+        {state.error && <div className="alert error mb-12">{state.error}</div>}
+        {state.saved && <div className="alert success mb-12">Assessment saved.</div>}
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Saving…" : "Save assessment"}</button>
       </div>
       <div className="print-only stack">

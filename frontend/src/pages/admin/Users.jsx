@@ -29,11 +29,35 @@ export default function Users() {
     }
   }
 
-  function changeRole(u, role) {
+  async function changeRole(u, role) {
     if (role === u.role) return;
+    let confirmHistory = false;
+    if (u.role === "PATIENT") {
+      // Double check before a patient with clinical records becomes staff: warn, then ask again.
+      let records;
+      try {
+        records = await adminApi.clinicalRecords(u.id);
+      } catch (err) {
+        const outdated = err?.response?.status === 404;
+        setMessage({ tone: "error", text: outdated
+          ? "The server is running an older version of PhysioCoach. Restart it (double-click “Start PhysioCoach”) and try again."
+          : errorMessage(err) });
+        return users.reload();
+      }
+      const total = records.assessments + records.prescriptions + records.sessions;
+      if (total > 0) {
+        const warning = `Warning: ${u.firstName} ${u.lastName} has clinical records as a patient:\n`
+          + `• ${records.assessments} assessment(s)\n• ${records.prescriptions} prescription(s)\n• ${records.sessions} exercise session(s)\n\n`
+          + `If you make them ${ROLE_LABELS[role]}, they stop being a patient: they leave their physiotherapist's caseload and their program stops. `
+          + "The records are kept but no longer followed up.\n\nContinue?";
+        if (!window.confirm(warning)) return users.reload();
+        if (!window.confirm(`Please confirm again: change ${u.firstName} ${u.lastName} from Patient to ${ROLE_LABELS[role]}?`)) return users.reload();
+        confirmHistory = true;
+      }
+    }
     const reason = window.prompt(`Change ${u.firstName} ${u.lastName} from ${ROLE_LABELS[u.role]} to ${ROLE_LABELS[role]}?\nThey will be signed out on all devices.\n\nReason (optional):`, "");
     if (reason === null) return users.reload();
-    run(() => adminApi.changeRole(u.id, role, reason || null), `${u.firstName} is now ${ROLE_LABELS[role]}.`);
+    run(() => adminApi.changeRole(u.id, role, reason || null, confirmHistory), `${u.firstName} is now ${ROLE_LABELS[role]}.`);
   }
 
   function toggleStatus(u) {
@@ -57,7 +81,7 @@ export default function Users() {
       <div className="stack">
         {showCreate && (
           <CreateUserForm therapists={therapists.data || []} onCancel={() => setParams({})}
-            onCreated={(u) => { setParams({}); setMessage({ tone: "success", text: `Created ${ROLE_LABELS[u.role]} account for ${u.firstName} ${u.lastName}.` }); users.reload(); }} />
+            onCreated={(u) => { setParams({}); setMessage({ tone: "success", text: `Created ${ROLE_LABELS[u.role]} account for ${u.firstName} ${u.lastName}. ${u.welcomeEmailSent ? `Sign-in details were emailed to ${u.email}.` : "The email could not be sent: share the email and temporary password with them yourself."}` }); users.reload(); }} />
         )}
         {message && <div className={`alert ${message.tone}`}>{message.text}</div>}
         <section className="card">
@@ -89,7 +113,7 @@ export default function Users() {
                     const self = u.id === me?.id;
                     return (
                       <tr key={u.id}>
-                        <td className="primary">{u.firstName} {u.lastName} <span className="muted small">#{u.id}</span>{self && <span className="badge" style={{ marginLeft: 6 }}>You</span>}</td>
+                        <td className="primary">{u.firstName} {u.lastName} <span className="muted small">#{u.id}</span>{self && <span className="badge ml-6">You</span>}</td>
                         <td data-label="Email">{u.email}</td>
                         <td data-label="Role">
                           <select className="input" style={{ minHeight: 34, padding: "4px 8px" }} aria-label={`Role of ${u.firstName} ${u.lastName}`} value={u.role} disabled={self} onChange={(e) => changeRole(u, e.target.value)}>
@@ -114,7 +138,6 @@ export default function Users() {
         </section>
         <section className="card">
           <h2>Roles and permissions</h2>
-          <p className="small muted">Roles are fixed and enforced by the server on every request. Clinical decisions always belong to the patient&apos;s assigned physiotherapist.</p>
           {permissions.data && (
             <div className="permission-grid">
               {permissions.data.map((r) => (
@@ -134,7 +157,7 @@ export default function Users() {
 }
 
 function CreateUserForm({ therapists, onCreated, onCancel }) {
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", temporaryPassword: "", role: "PATIENT", therapistId: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", temporaryPassword: "", role: "PATIENT", therapistId: "", dateOfBirth: "" });
   const [state, setState] = useState({ busy: false, error: null, fields: {} });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -145,10 +168,13 @@ function CreateUserForm({ therapists, onCreated, onCancel }) {
     if (!form.lastName.trim()) fields.lastName = "Required";
     if (!/^\S+@\S+\.\S+$/.test(form.email)) fields.email = "Enter a valid email";
     if (!/^(?=.*[A-Za-z])(?=.*\d).{8,72}$/.test(form.temporaryPassword)) fields.temporaryPassword = "8+ characters with a letter and a number";
+    if (form.role === "PATIENT" && !form.dateOfBirth) fields.dateOfBirth = "Date of birth is required for a patient";
+    else if (form.role === "PATIENT" && form.dateOfBirth >= new Date().toISOString().slice(0, 10)) fields.dateOfBirth = "Date of birth must be in the past";
     if (Object.keys(fields).length) return setState({ busy: false, error: null, fields });
     setState({ busy: true, error: null, fields: {} });
     try {
-      const created = await adminApi.createUser({ ...form, therapistId: form.role === "PATIENT" && form.therapistId ? Number(form.therapistId) : null });
+      const isPatient = form.role === "PATIENT";
+      const created = await adminApi.createUser({ ...form, therapistId: isPatient && form.therapistId ? Number(form.therapistId) : null, dateOfBirth: isPatient ? form.dateOfBirth : null });
       onCreated(created);
     } catch (err) {
       setState({ busy: false, error: errorMessage(err), fields: fieldErrors(err) });
@@ -158,7 +184,7 @@ function CreateUserForm({ therapists, onCreated, onCancel }) {
   return (
     <form className="card" onSubmit={submit} noValidate>
       <h2>Create user</h2>
-      <div className="grid cols-3" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-3 row-tight">
         <Field label="First name" htmlFor="u-first" error={state.fields.firstName}><input id="u-first" className="input" value={form.firstName} onChange={set("firstName")} /></Field>
         <Field label="Last name" htmlFor="u-last" error={state.fields.lastName}><input id="u-last" className="input" value={form.lastName} onChange={set("lastName")} /></Field>
         <Field label="Email" htmlFor="u-email" error={state.fields.email}><input id="u-email" type="email" className="input" autoComplete="off" value={form.email} onChange={set("email")} /></Field>
@@ -169,6 +195,11 @@ function CreateUserForm({ therapists, onCreated, onCancel }) {
           </select>
         </Field>
         {form.role === "PATIENT" && (
+          <Field label="Date of birth" htmlFor="u-dob" error={state.fields.dateOfBirth}>
+            <input id="u-dob" type="date" className="input" value={form.dateOfBirth} onChange={set("dateOfBirth")} />
+          </Field>
+        )}
+        {form.role === "PATIENT" && (
           <Field label="Physiotherapist" htmlFor="u-ther" help="Optional; can be assigned later.">
             <select id="u-ther" className="input" value={form.therapistId} onChange={set("therapistId")}>
               <option value="">Not assigned yet</option>
@@ -177,7 +208,7 @@ function CreateUserForm({ therapists, onCreated, onCancel }) {
           </Field>
         )}
       </div>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Creating…" : "Create account"}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>

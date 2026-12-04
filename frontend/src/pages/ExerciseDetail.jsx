@@ -66,15 +66,12 @@ export default function ExerciseDetail() {
                   <li key={text}>{text}</li>
                 ))}
               </ul>
-              <p className="small muted">
-                Analysis runs on your device; video is never uploaded. Thresholds are an initial configuration and should be confirmed by your physiotherapist.
-              </p>
             </>
           )}
         </section>
       </div>
 
-      <section className="card" style={{ marginTop: 16 }}>
+      <section className="card mt-16">
         <h2>Your sessions</h2>
         {history.loading && <Spinner />}
         {history.error && <ErrorState message={history.error} onRetry={history.reload} />}

@@ -5,13 +5,58 @@ import { storage } from "../platform/storage";
 // Centralized Axios instance: one place attaches the access token, refreshes it when it
 // expires, and normalises errors. Pages never deal with tokens directly.
 //
-// Token storage: the short-lived access token lives only in memory. The refresh token is
-// persisted (platform/storage: localStorage on the web, Capacitor Preferences in the app) so
-// a reload keeps the user signed in; it is opaque, rotated on every use and revocable
-// server-side. Before a production mobile release, move it to secure storage
-// (Keychain / Keystore) — only the storage adapter changes.
+// Token storage: the short-lived access token lives only in memory. The refresh token lives
+// for the browser or app session only (see sessionStore below), so a page reload keeps the
+// user signed in but a restart asks for the password again. It is opaque, rotated on every
+// use and revocable server-side.
 
 const REFRESH_KEY = "physio.refreshToken";
+const SAVED_ACCOUNTS_KEY = "physio.savedAccounts";
+const MAX_SAVED_ACCOUNTS = 8;
+
+// Sign-in lasts only while the app or browser stays open: the refresh token is held in
+// sessionStorage on the web and in memory in the Android app, so after the device is
+// restarted (or the app/browser closed) the user must type their password again.
+// The device may remember WHICH accounts sign in here (name and email, never a password),
+// so on a shared tablet each person picks their account and enters only the password.
+function sessionStore() {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+let memoryRefreshToken = null;
+
+// Older builds kept the refresh token (and one remembered email) across restarts; drop them.
+storage.removeItem(REFRESH_KEY);
+storage.removeItem("physio.remember");
+storage.removeItem("physio.rememberedEmail");
+
+/** Accounts saved on this device, most recently used first: [{ email, firstName, lastName }]. */
+export function getSavedAccounts() {
+  try {
+    const list = JSON.parse(storage.getItem(SAVED_ACCOUNTS_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((a) => a && typeof a.email === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedAccounts(list) {
+  storage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(list.slice(0, MAX_SAVED_ACCOUNTS)));
+}
+
+export function saveAccount({ email, firstName, lastName }) {
+  const key = email.trim().toLowerCase();
+  const rest = getSavedAccounts().filter((a) => a.email.toLowerCase() !== key);
+  writeSavedAccounts([{ email: email.trim(), firstName: firstName || "", lastName: lastName || "" }, ...rest]);
+}
+
+export function removeSavedAccount(email) {
+  const key = email.trim().toLowerCase();
+  writeSavedAccounts(getSavedAccounts().filter((a) => a.email.toLowerCase() !== key));
+}
 
 const client = axios.create({
   baseURL: config.apiBaseUrl,
@@ -34,16 +79,34 @@ function emit(event) {
 
 export function setTokens({ token, refreshToken }) {
   accessToken = token || null;
-  if (refreshToken) storage.setItem(REFRESH_KEY, refreshToken);
+  if (!refreshToken) return;
+  const s = sessionStore();
+  try {
+    if (s) s.setItem(REFRESH_KEY, refreshToken);
+    else memoryRefreshToken = refreshToken;
+  } catch {
+    memoryRefreshToken = refreshToken;
+  }
 }
 
 export function clearTokens() {
   accessToken = null;
-  storage.removeItem(REFRESH_KEY);
+  memoryRefreshToken = null;
+  try {
+    sessionStore()?.removeItem(REFRESH_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export function getRefreshToken() {
-  return storage.getItem(REFRESH_KEY);
+  let fromSession = null;
+  try {
+    fromSession = sessionStore()?.getItem(REFRESH_KEY) || null;
+  } catch {
+    fromSession = null;
+  }
+  return fromSession || memoryRefreshToken;
 }
 
 export function hasAccessToken() {

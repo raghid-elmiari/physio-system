@@ -1,4 +1,5 @@
-import { lastDaysRange, toIsoDate } from "../../lib/format";
+import { lastDaysRange } from "../../lib/format";
+import { useToday } from "../../lib/useToday";
 
 const RANGE_PRESETS = [
   [7, "Last 7 days"],
@@ -9,7 +10,7 @@ const RANGE_PRESETS = [
 
 /** From/to date inputs with quick presets. Dates are yyyy-mm-dd strings. */
 export default function DateRangePicker({ value, onChange, idPrefix = "range" }) {
-  const today = toIsoDate(new Date());
+  const today = useToday();
   return (
     <div className="filters">
       <label className="inline-field" htmlFor={`${idPrefix}-from`}>

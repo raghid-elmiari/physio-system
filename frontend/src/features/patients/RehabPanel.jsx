@@ -49,7 +49,7 @@ function FeedbackForm({ entry, onSaved }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(entry.therapistFeedback ?? "");
   const [state, setState] = useState({ busy: false, error: null });
-  if (!open) return <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setOpen(true)}>{entry.therapistFeedback ? "Edit feedback" : "Give feedback"}</button>;
+  if (!open) return <button type="button" className="btn ghost sm mt-6" onClick={() => setOpen(true)}>{entry.therapistFeedback ? "Edit feedback" : "Give feedback"}</button>;
   async function save() {
     if (!text.trim()) return setState({ busy: false, error: "Write some feedback first." });
     setState({ busy: true, error: null });
@@ -63,11 +63,11 @@ function FeedbackForm({ entry, onSaved }) {
     }
   }
   return (
-    <div className="confirm-box" style={{ marginTop: 8 }}>
+    <div className="confirm-box mt-8">
       <label className="sr-only" htmlFor={`fb-${entry.id}`}>Feedback</label>
       <textarea id={`fb-${entry.id}`} className="input" rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Feedback the patient will see" />
-      {state.error && <div className="alert error small" style={{ marginTop: 6 }}>{state.error}</div>}
-      <div className="row" style={{ marginTop: 6 }}>
+      {state.error && <div className="alert error small mt-6">{state.error}</div>}
+      <div className="row mt-6">
         <button type="button" className="btn sm" disabled={state.busy} onClick={save}>{state.busy ? "Sending…" : "Send feedback"}</button>
         <button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>Cancel</button>
       </div>
@@ -112,14 +112,14 @@ function RecordPerformance({ patientId, prescriptions, onCancel, onSaved }) {
           {prescriptions.map((p) => <option key={p.id} value={p.id}>{p.exercise.name}</option>)}
         </select>
       </Field>
-      <div className="grid cols-3" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-3 row-tight">
         <Field label="Repetitions" htmlFor="rp-reps"><input id="rp-reps" type="number" min="0" className="input" value={form.repsCompleted} onChange={num("repsCompleted")} /></Field>
         <Field label="Sets" htmlFor="rp-sets"><input id="rp-sets" type="number" min="0" className="input" value={form.setsCompleted} onChange={num("setsCompleted")} /></Field>
         <Field label="Pain (0–10)" htmlFor="rp-pain"><input id="rp-pain" type="number" min="0" max="10" className="input" value={form.painLevel} onChange={num("painLevel")} /></Field>
       </div>
       <MeasurementFields parameters={params} values={values} onChange={setValues} errors={state.measure} idPrefix="rp" />
       <Field label="Notes" htmlFor="rp-notes"><input id="rp-notes" className="input" maxLength={1000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="button" className="btn" disabled={state.busy} onClick={save}>{state.busy ? "Saving…" : "Save measurement"}</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>

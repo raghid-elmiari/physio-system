@@ -71,6 +71,57 @@ export class Ema {
   }
 }
 
+/**
+ * Sliding median over the last `size` samples within `windowMs`. Runs before the Ema: a
+ * one- or two-frame landmark glitch (a common MediaPipe failure, e.g. an elbow briefly
+ * snapping to the wrong place) is rejected outright instead of being averaged into the signal,
+ * where it could cross a phase threshold. Costs ~2 frames of latency at 30 fps.
+ */
+export class MedianFilter {
+  constructor(size = 5, windowMs = 200) {
+    this.size = size;
+    this.windowMs = windowMs;
+    this.samples = [];
+  }
+
+  update(x, t) {
+    if (!Number.isFinite(x)) return this.samples.length ? this.median() : NaN;
+    this.samples.push({ x, t });
+    while (this.samples.length > this.size || (this.samples.length > 1 && t - this.samples[0].t > this.windowMs)) this.samples.shift();
+    return this.median();
+  }
+
+  median() {
+    const xs = this.samples.map((s) => s.x).sort((a, b) => a - b);
+    const n = xs.length;
+    return n % 2 ? xs[(n - 1) / 2] : (xs[n / 2 - 1] + xs[n / 2]) / 2;
+  }
+
+  reset() {
+    this.samples = [];
+  }
+}
+
+/** Median (outlier rejection) followed by Ema (smoothing): the filter used for joint angles. */
+export class AngleFilter {
+  constructor({ alpha = 0.5, medianSize = 5, medianWindowMs = 200, resetAfterMs = 500 } = {}) {
+    this.median = new MedianFilter(medianSize, medianWindowMs);
+    this.ema = new Ema(alpha, resetAfterMs);
+  }
+
+  update(x, t) {
+    if (!Number.isFinite(x)) return this.ema.value;
+    // A long gap means the median window holds stale samples from before the dropout.
+    if (t - this.ema.t > this.ema.resetAfterMs) this.median.reset();
+    return this.ema.update(this.median.update(x, t), t);
+  }
+
+  reset() {
+    this.median.reset();
+    this.ema.reset();
+  }
+}
+
 /** Angular speed (deg/s) estimated over a short sliding window to suppress jitter. */
 export class RateEstimator {
   constructor(windowMs = 200) {

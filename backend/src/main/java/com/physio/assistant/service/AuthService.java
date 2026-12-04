@@ -19,6 +19,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -45,21 +46,36 @@ public class AuthService {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
-    @Transactional
-    public AuthResponse register(RegisterRequest req) {
-        String email = normalizeEmail(req.email());
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw ApiException.conflict("An account with this email already exists");
+    /**
+     * The mailbox an address delivers to. Gmail ignores dots and anything after "+" in the
+     * name, and googlemail.com is the same service, so j.smith+rehab@gmail.com and
+     * jsmith@googlemail.com are one inbox. Other providers are compared as written.
+     */
+    public static String mailboxKey(String email) {
+        String e = normalizeEmail(email);
+        if (e == null) return null;
+        int at = e.lastIndexOf('@');
+        if (at < 0) return e;
+        String local = e.substring(0, at);
+        String domain = e.substring(at + 1);
+        if (!domain.equals("gmail.com") && !domain.equals("googlemail.com")) return e;
+        int plus = local.indexOf('+');
+        if (plus >= 0) local = local.substring(0, plus);
+        return local.replace(".", "") + "@gmail.com";
+    }
+
+    /** One account per mailbox: refuses an address already used, including Gmail variants of it. */
+    public void assertEmailAvailable(String email, String conflictMessage) {
+        String normalized = normalizeEmail(email);
+        if (userRepository.existsByEmailIgnoreCase(normalized)) throw ApiException.conflict(conflictMessage);
+        String key = mailboxKey(normalized);
+        if (key.endsWith("@gmail.com")) {
+            for (String domain : List.of("@gmail.com", "@googlemail.com")) {
+                for (User u : userRepository.findByEmailEndingWithIgnoreCase(domain)) {
+                    if (key.equals(mailboxKey(u.getEmail()))) throw ApiException.conflict(conflictMessage);
+                }
+            }
         }
-        User user = new User();
-        user.setFirstName(req.firstName().trim());
-        user.setLastName(req.lastName().trim());
-        user.setEmail(email);
-        user.setPasswordHash(passwordEncoder.encode(req.password()));
-        user.setRole(User.Role.PATIENT); // self-registration is always PATIENT; THERAPIST/ADMIN are provisioned by an admin
-        user.setRehabStatus(User.RehabStatus.ASSESSMENT);
-        userRepository.save(user);
-        return issueTokens(user);
     }
 
     @Transactional

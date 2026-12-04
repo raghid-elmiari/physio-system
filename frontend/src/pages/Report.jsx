@@ -21,11 +21,20 @@ export default function Report() {
   const mistakes = r.commonMistakes || [];
   const maxCount = Math.max(1, ...mistakes.map((m) => m.count));
   const metrics = Object.entries(r.metrics || {}).filter(([k, v]) => METRIC_LABELS[k] && v != null);
-  const reps = (events.data || []).filter((e) => e.eventType === "REP_COMPLETED" || e.eventType === "REP_INCOMPLETE");
+  const reps = (events.data || []).filter((e) => ["REP_COMPLETED", "REP_INCOMPLETE", "TARGET_ADAPTED"].includes(e.eventType));
   // Rep events store error codes ("errors: ELBOW_BENT,TRUNK_LEAN"); show the coaching text instead.
   const messageFor = Object.fromEntries(mistakes.map((m) => [m.code, m.message || m.code]));
+  messageFor.PARTIAL_RANGE ??= "Counted with a shorter range than the target.";
   const repErrors = (msg) =>
     (msg || "").replace(/^errors: /, "").split(",").filter(Boolean).map((c) => messageFor[c] || c).join(" ");
+  const isPartial = (e) => e.eventType === "REP_COMPLETED" && /PARTIAL_RANGE/.test(e.message || "");
+  const repTitle = (e) =>
+    e.eventType === "TARGET_ADAPTED" ? "Target adapted to the patient's range"
+      : e.eventType === "REP_COMPLETED" ? `Repetition ${e.repNumber}${isPartial(e) ? " (partial range)" : ""}` : "Attempt not counted";
+  const repBadge = (e) =>
+    e.eventType === "TARGET_ADAPTED" ? ["primary", "Adapted"]
+      : e.eventType !== "REP_COMPLETED" ? ["danger", "Incomplete"]
+        : e.message === "correct" ? ["success", "Correct"] : isPartial(e) ? ["warning", "Partial"] : ["warning", "With errors"];
 
   return (
     <main className="page">
@@ -44,7 +53,7 @@ export default function Report() {
 
       <div className="stack">
         <div className="grid cols-4">
-          <StatTile label="Accuracy" value={`${Math.round(Number(r.accuracyPct))}%`} hint="Reps without a detected error" />
+          <StatTile label="Accuracy" value={`${Math.round(Number(r.accuracyPct))}%`} hint="Average form score per repetition" />
           <StatTile label="Repetitions" value={`${r.totalReps}/${r.roundsRequested}`} />
           <StatTile label="Performed correctly" value={r.correctReps ?? "—"} />
           <StatTile label="Duration" value={formatDuration(r.durationSeconds)} />
@@ -79,7 +88,6 @@ export default function Report() {
                 ))}
               </div>
             )}
-            <p className="small muted" style={{ marginTop: 10 }}>Measured from camera landmarks on your device; not a clinical measurement.</p>
           </section>
         </div>
 
@@ -91,15 +99,13 @@ export default function Report() {
             {reps.map((e) => (
               <li key={`${e.sequenceNo}`} className="list-item">
                 <div className="main">
-                  <div className="title">{e.eventType === "REP_COMPLETED" ? `Repetition ${e.repNumber}` : "Attempt not counted"}</div>
+                  <div className="title">{repTitle(e)}</div>
                   <div className="sub">
-                    {e.value != null && `Top angle ${Math.round(e.value)}° · `}
+                    {e.value != null && e.eventType !== "TARGET_ADAPTED" && `Top angle ${Math.round(e.value)}° · `}
                     {e.eventType === "REP_COMPLETED" ? (e.message === "correct" ? "No errors" : repErrors(e.message)) : e.message}
                   </div>
                 </div>
-                <span className={`badge ${e.eventType === "REP_COMPLETED" ? (e.message === "correct" ? "success" : "warning") : "danger"}`}>
-                  {e.eventType === "REP_COMPLETED" ? (e.message === "correct" ? "Correct" : "With errors") : "Incomplete"}
-                </span>
+                <span className={`badge ${repBadge(e)[0]}`}>{repBadge(e)[1]}</span>
               </li>
             ))}
           </ul>

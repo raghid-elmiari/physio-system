@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { errorMessage, fieldErrors } from "../../api/client";
 import { therapistApi } from "../../api/services";
 import { useApi } from "../../lib/useApi";
@@ -23,6 +23,7 @@ export default function Patients() {
   };
   const patients = useApi(() => therapistApi.patients(filters), [filters.search, filters.rehabStatus, filters.accountStatus]);
   const addMode = searchParams.get("add"); // "new" | "link" | null
+  const flash = useLocation().state?.message; // e.g. after transferring a patient
 
   // Debounce the search box into the URL so the list (and browser history) follow it.
   useEffect(() => {
@@ -45,6 +46,7 @@ export default function Patients() {
 
   return (
     <main className="page">
+      {flash && <div className="alert success mb-16">{flash}</div>}
       <div className="page-head">
         <div>
           <h1>Patients</h1>
@@ -133,6 +135,8 @@ function NewPatientForm({ onDone }) {
     if (!EMAIL_RE.test(form.email.trim())) fields.email = "Enter a valid email address";
     const pw = passwordError(form.temporaryPassword);
     if (pw) fields.temporaryPassword = pw;
+    if (!form.dateOfBirth) fields.dateOfBirth = "Date of birth is required";
+    else if (form.dateOfBirth >= new Date().toISOString().slice(0, 10)) fields.dateOfBirth = "Date of birth must be in the past";
     return fields;
   }
 
@@ -146,7 +150,7 @@ function NewPatientForm({ onDone }) {
         ...form,
         email: form.email.trim(),
         phone: form.phone.trim() || null,
-        dateOfBirth: form.dateOfBirth || null,
+        dateOfBirth: form.dateOfBirth,
         primaryCondition: form.primaryCondition.trim() || null,
       });
       setForm(EMPTY_NEW_PATIENT);
@@ -161,10 +165,12 @@ function NewPatientForm({ onDone }) {
     return (
       <section className="card">
         <div className="alert success">
-          Account created for <strong>{p.firstName} {p.lastName}</strong>. Give them their email ({p.email}) and the temporary
-          password you chose; they can change it under Profile after signing in.
+          Account created for <strong>{p.firstName} {p.lastName}</strong>.{" "}
+          {p.welcomeEmailSent
+            ? <>Their sign-in details were emailed to {p.email}.</>
+            : <>The email could not be sent: give them their email ({p.email}) and the temporary password yourself.</>}
         </div>
-        <div className="row" style={{ marginTop: 12 }}>
+        <div className="row mt-12">
           <Link className="btn" to={`/patients/${p.id}?tab=program`}>Assign exercises</Link>
           <button type="button" className="btn secondary" onClick={onDone}>Close</button>
         </div>
@@ -183,7 +189,7 @@ function NewPatientForm({ onDone }) {
           <input id="np-pw" className="input" type="text" autoComplete="off" value={form.temporaryPassword} onChange={set("temporaryPassword")} />
         </Field>
         <Field label="Phone (optional)" htmlFor="np-phone" error={state.fields.phone}><input id="np-phone" className="input" type="tel" value={form.phone} onChange={set("phone")} /></Field>
-        <Field label="Date of birth (optional)" htmlFor="np-dob" error={state.fields.dateOfBirth}><input id="np-dob" className="input" type="date" value={form.dateOfBirth} onChange={set("dateOfBirth")} /></Field>
+        <Field label="Date of birth" htmlFor="np-dob" error={state.fields.dateOfBirth}><input id="np-dob" className="input" type="date" value={form.dateOfBirth} onChange={set("dateOfBirth")} /></Field>
         <Field label="Primary condition (optional)" htmlFor="np-cond" error={state.fields.primaryCondition}><input id="np-cond" className="input" maxLength={255} value={form.primaryCondition} onChange={set("primaryCondition")} /></Field>
         <Field label="Rehabilitation status" htmlFor="np-status" error={state.fields.rehabStatus}>
           <select id="np-status" className="input" value={form.rehabStatus} onChange={set("rehabStatus")}>
@@ -191,7 +197,7 @@ function NewPatientForm({ onDone }) {
           </select>
         </Field>
       </div>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Creating…" : "Create patient account"}</button>
         <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>

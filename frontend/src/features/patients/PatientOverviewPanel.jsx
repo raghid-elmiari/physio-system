@@ -51,13 +51,15 @@ function PatientDetailsCard({ patient, onSaved }) {
     const fields = {};
     if (!form.firstName.trim()) fields.firstName = "First name is required";
     if (!form.lastName.trim()) fields.lastName = "Last name is required";
+    if (!form.dateOfBirth) fields.dateOfBirth = "Date of birth is required";
+    else if (form.dateOfBirth >= new Date().toISOString().slice(0, 10)) fields.dateOfBirth = "Date of birth must be in the past";
     if (Object.keys(fields).length) return setState({ busy: false, error: null, fields });
     setState({ busy: true, error: null, fields: {} });
     try {
       await therapistApi.updatePatient(patient.id, {
         ...form,
         phone: form.phone.trim() || null,
-        dateOfBirth: form.dateOfBirth || null,
+        dateOfBirth: form.dateOfBirth,
         primaryCondition: form.primaryCondition.trim() || null,
       });
       setEditing(false);
@@ -78,7 +80,7 @@ function PatientDetailsCard({ patient, onSaved }) {
         <dl className="details">
           <dt>Email</dt><dd>{patient.email}</dd>
           <dt>Phone</dt><dd>{patient.phone || "—"}</dd>
-          <dt>Date of birth</dt><dd>{patient.dateOfBirth ? formatCalendarDate(patient.dateOfBirth) : "—"}</dd>
+          <dt>Date of birth</dt><dd>{patient.dateOfBirth ? formatCalendarDate(patient.dateOfBirth) : <span className="badge warning">Not set: please add it</span>}</dd>
           <dt>Primary condition</dt><dd>{patient.primaryCondition || "—"}</dd>
           <dt>Rehabilitation status</dt><dd>{REHAB_STATUS_LABELS[patient.rehabStatus] ?? "Not set"}</dd>
           <dt>Registered</dt><dd>{formatDateTime(patient.registeredAt)}</dd>
@@ -90,7 +92,7 @@ function PatientDetailsCard({ patient, onSaved }) {
   return (
     <form className="card" onSubmit={handleSavePatientDetails} noValidate>
       <h2>Edit patient details</h2>
-      <div className="grid cols-2" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-2 row-tight">
         <Field label="First name" htmlFor="pd-first" error={state.fields.firstName}><input id="pd-first" className="input" value={form.firstName} onChange={set("firstName")} /></Field>
         <Field label="Last name" htmlFor="pd-last" error={state.fields.lastName}><input id="pd-last" className="input" value={form.lastName} onChange={set("lastName")} /></Field>
         <Field label="Phone" htmlFor="pd-phone" error={state.fields.phone}><input id="pd-phone" className="input" type="tel" value={form.phone} onChange={set("phone")} /></Field>
@@ -102,7 +104,7 @@ function PatientDetailsCard({ patient, onSaved }) {
           {Object.entries(REHAB_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </Field>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="submit" className="btn" disabled={state.busy}>{state.busy ? "Saving…" : "Save"}</button>
         <button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button>
@@ -136,7 +138,7 @@ function AccountStatusCard({ patient, onChanged }) {
       <p className="small">
         {active ? "The patient can sign in and use the app." : "The account is deactivated: the patient cannot sign in. Records and history are kept."}
       </p>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <button type="button" className={`btn ${active ? "danger" : ""}`} disabled={state.busy} onClick={handleToggleAccount}>
         {state.busy ? "Saving…" : active ? "Deactivate account" : "Reactivate account"}
       </button>
@@ -213,7 +215,7 @@ function ClinicalNotesCard({ patientId }) {
       </form>
       {notes.loading && <Spinner />}
       {notes.error && <ErrorState message={notes.error} onRetry={notes.reload} />}
-      <ul className="list" style={{ marginTop: 12 }}>
+      <ul className="list mt-12">
         {(notes.data || []).map((note) => (
           <li key={note.id} className="list-item">
             <div className="main">

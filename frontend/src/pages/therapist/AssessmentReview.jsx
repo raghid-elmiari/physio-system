@@ -26,7 +26,7 @@ export default function AssessmentReview() {
   if (assessment.loading && !a) return <main className="page"><Spinner /></main>;
   if (assessment.error) return <main className="page"><ErrorState message={assessment.error} onRetry={assessment.reload} /></main>;
 
-  const reviewable = ["SUBMITTED", "PENDING_REVIEW"].includes(a.status) && user?.role === "THERAPIST";
+  const reviewable = ["SUBMITTED", "PENDING_REVIEW"].includes(a.status) && (user?.role === "THERAPIST" || user?.role === "ADMIN");
   const paramsOf = (exerciseId) => (library.data || []).find((e) => e.id === exerciseId)?.parameters || [];
 
   async function decide(kind) {
@@ -59,8 +59,7 @@ export default function AssessmentReview() {
           </div>
         </div>
       </div>
-      {a.reviewComment && <div className="alert info" style={{ marginBottom: 16 }}><strong>{a.reviewedBy}:</strong> {a.reviewComment}</div>}
-      {!reviewable && user?.role === "ADMIN" && <div className="alert info" style={{ marginBottom: 16 }}>Read-only: clinical review belongs to the patient&apos;s assigned physiotherapist.</div>}
+      {a.reviewComment && <div className="alert info mb-16"><strong>{a.reviewedBy}:</strong> {a.reviewComment}</div>}
 
       <AssessmentReadOnly
         assessment={a}
@@ -78,13 +77,12 @@ export default function AssessmentReview() {
       )}
 
       {reviewable && (
-        <section className="card" style={{ marginTop: 16 }}>
+        <section className="card mt-16">
           <h2>Decision</h2>
-          <p className="small muted">Approving records these values as measured capabilities. It does not clear the patient for any exercise: you approve prescriptions separately.</p>
           <Field label="Comment for the patient" htmlFor="rev-comment" help="Required when requesting a revision.">
             <textarea id="rev-comment" className="input" rows={2} maxLength={2000} value={decision.comment} onChange={(e) => setDecision({ ...decision, comment: e.target.value })} />
           </Field>
-          {decision.error && <div className="alert error" style={{ marginBottom: 12 }}>{decision.error}</div>}
+          {decision.error && <div className="alert error mb-12">{decision.error}</div>}
           <div className="row">
             <button type="button" className="btn" disabled={decision.busy} onClick={() => decide("approve")}>Approve{a.type === "INITIAL" ? " as baseline" : ""}</button>
             <button type="button" className="btn secondary" disabled={decision.busy} onClick={() => decide("revision")}>Request revision</button>
@@ -92,11 +90,11 @@ export default function AssessmentReview() {
         </section>
       )}
 
-      <section className="card" style={{ marginTop: 16 }}>
+      <section className="card mt-16">
         <h2>Audit trail</h2>
         <ul className="list">
           {(history.data || []).map((h) => (
-            <li key={h.id} className="list-item" style={{ alignItems: "flex-start" }}>
+            <li key={h.id} className="list-item items-start">
               <div className="main">
                 <div className="title small">{h.summary}</div>
                 <div className="sub">{h.actorName} · {formatDateTime(h.createdAt)}</div>
@@ -131,12 +129,11 @@ function CorrectionForm({ assessment, target, parameters, onCancel, onSaved }) {
   }
   if (!param) return null;
   return (
-    <section className="card" style={{ marginTop: 16 }}>
+    <section className="card mt-16">
       <h2>Correct {m.label} ({target.item.exerciseName})</h2>
-      <p className="small muted">The original value is kept in the record and marked as corrected.</p>
       <MeasurementFields parameters={[param]} values={values} onChange={setValues} errors={state.errors} idPrefix="corr" />
       <Field label="Reason / how it was measured" htmlFor="corr-note"><input id="corr-note" className="input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="button" className="btn" disabled={state.busy} onClick={save}>Save correction</button>
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
@@ -159,7 +156,7 @@ function AddMeasurement({ assessment, library, onSaved }) {
   const options = (exercise?.parameters || []).filter((p) => p.active && !taken.has(p.id));
   const param = options.find((p) => String(p.id) === parameterId);
 
-  if (!open) return <div style={{ marginTop: 12 }}><button type="button" className="btn secondary sm" onClick={() => setOpen(true)}>Add a therapist measurement</button></div>;
+  if (!open) return <div className="mt-12"><button type="button" className="btn secondary sm" onClick={() => setOpen(true)}>Add a therapist measurement</button></div>;
   async function save() {
     if (!param) return setState({ busy: false, error: "Choose a measurement." });
     const errors = validateMeasurements([param], values, { requireAll: true });
@@ -178,9 +175,9 @@ function AddMeasurement({ assessment, library, onSaved }) {
     }
   }
   return (
-    <section className="card" style={{ marginTop: 16 }}>
+    <section className="card mt-16">
       <h2>Add a therapist measurement</h2>
-      <div className="grid cols-2" style={{ gap: 0, columnGap: 12 }}>
+      <div className="grid cols-2 row-tight">
         <Field label="Exercise" htmlFor="add-ex">
           <select id="add-ex" className="input" value={exerciseId} onChange={(e) => { setExerciseId(e.target.value); setParameterId(""); }}>
             {library.filter((e) => e.active).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
@@ -195,7 +192,7 @@ function AddMeasurement({ assessment, library, onSaved }) {
       </div>
       {param && <MeasurementFields parameters={[param]} values={values} onChange={setValues} idPrefix="add" />}
       <Field label="How it was measured" htmlFor="add-note"><input id="add-note" className="input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      {state.error && <div className="alert error" style={{ marginBottom: 12 }}>{state.error}</div>}
+      {state.error && <div className="alert error mb-12">{state.error}</div>}
       <div className="row">
         <button type="button" className="btn" disabled={state.busy} onClick={save}>Add measurement</button>
         <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>

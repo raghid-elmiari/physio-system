@@ -67,8 +67,13 @@ class ClinicalWorkflowIntegrationTest {
 
     @Test
     void adminManagesUsersRolesAndAssignmentsWithAuditTrail() throws Exception {
+        // A patient account needs a date of birth; staff accounts do not.
+        call(post("/api/admin/users"), admin, Map.of("firstName", "No", "lastName", "Dob", "email", unique("nodob"),
+                "temporaryPassword", "Temp1234", "role", "PATIENT")).andExpect(status().isBadRequest());
+        call(post("/api/admin/users"), admin, Map.of("firstName", "Tia", "lastName", "Staff", "email", unique("tia"),
+                "temporaryPassword", "Temp1234", "role", "THERAPIST")).andExpect(status().isCreated());
         JsonNode created = read(call(post("/api/admin/users"), admin, Map.of("firstName", "Nina", "lastName", "New",
-                "email", unique("nina"), "temporaryPassword", "Temp1234", "role", "PATIENT")).andExpect(status().isCreated()));
+                "email", unique("nina"), "temporaryPassword", "Temp1234", "role", "PATIENT", "dateOfBirth", "1980-05-20")).andExpect(status().isCreated()));
         long patientId = created.get("id").asLong();
         assertThat(created.get("therapistId").isNull()).isTrue();
         String patient = login(created.get("email").asText(), "Temp1234");
@@ -91,7 +96,7 @@ class ClinicalWorkflowIntegrationTest {
         assertThat(find(workload, "id", therapistId).get("patients").asLong()).isEqualTo(1);
 
         // A therapist with patients cannot lose the role; an admin cannot change their own role.
-        call(put("/api/admin/users/" + therapistId + "/role"), admin, Map.of("role", "PATIENT")).andExpect(status().isConflict());
+        call(put("/api/admin/users/" + therapistId + "/role"), admin, Map.of("role", "PATIENT", "dateOfBirth", "1980-05-20")).andExpect(status().isConflict());
         long adminId = read(call(get("/api/users/me"), admin, null)).get("id").asLong();
         call(put("/api/admin/users/" + adminId + "/role"), admin, Map.of("role", "THERAPIST")).andExpect(status().isConflict());
         call(put("/api/admin/users/" + adminId + "/status"), admin, Map.of("status", "DISABLED")).andExpect(status().isConflict());
@@ -101,14 +106,22 @@ class ClinicalWorkflowIntegrationTest {
         call(get("/api/users/me"), patient, null).andExpect(status().isUnauthorized());
         call(put("/api/admin/users/" + patientId + "/status"), admin, Map.of("status", "ACTIVE")).andExpect(status().isOk());
 
-        // A patient with no clinical history can be promoted; one with history cannot.
+        // A patient with no clinical history can be promoted; one with history needs an explicit confirmation.
         JsonNode promotable = read(call(post("/api/admin/users"), admin, Map.of("firstName", "Sam", "lastName", "Staff",
-                "email", unique("sam"), "temporaryPassword", "Temp1234", "role", "PATIENT")));
+                "email", unique("sam"), "temporaryPassword", "Temp1234", "role", "PATIENT", "dateOfBirth", "1980-05-20")));
         call(put("/api/admin/users/" + promotable.get("id").asLong() + "/role"), admin, Map.of("role", "THERAPIST"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("THERAPIST"));
         String freshPatient = login(created.get("email").asText(), "Temp1234");
         call(post("/api/patient/assessments"), freshPatient, Map.of()).andExpect(status().isCreated());
-        call(put("/api/admin/users/" + patientId + "/role"), admin, Map.of("role", "THERAPIST")).andExpect(status().isConflict());
+        JsonNode records = read(call(get("/api/admin/users/" + patientId + "/clinical-records"), admin, null).andExpect(status().isOk()));
+        assertThat(records.get("assessments").asLong()).isPositive();
+        call(put("/api/admin/users/" + patientId + "/role"), admin, Map.of("role", "THERAPIST"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("clinical records")));
+        call(put("/api/admin/users/" + patientId + "/role"), admin, Map.of("role", "THERAPIST", "confirmClinicalHistory", true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("THERAPIST"));
+        // The records are kept.
+        assertThat(read(call(get("/api/admin/users/" + patientId + "/clinical-records"), admin, null)).get("assessments").asLong())
+                .isEqualTo(records.get("assessments").asLong());
 
         // Everything above is in the audit trail.
         JsonNode audit = read(call(get("/api/admin/audit-logs?entityType=USER&size=100"), admin, null).andExpect(status().isOk()));
@@ -117,6 +130,46 @@ class ClinicalWorkflowIntegrationTest {
         assertThat(actions).contains("USER_CREATED", "THERAPIST_ASSIGNED", "ACCOUNT_DEACTIVATED", "ACCOUNT_ACTIVATED", "ROLE_CHANGED");
         assertThat(read(call(get("/api/admin/permissions"), admin, null))).hasSize(3);
         call(get("/api/admin/stats"), admin, null).andExpect(status().isOk()).andExpect(jsonPath("$.usersByRole.ADMIN").isNumber());
+    }
+
+    // ================================================================== patient transfer between therapists
+
+    @Test
+    void therapistTransfersAPatientToAColleague() throws Exception {
+        Patient p = newPatient(true);
+        long otherId = read(call(get("/api/users/me"), otherTherapist, null)).get("id").asLong();
+
+        JsonNode colleagues = read(call(get("/api/therapist/colleagues"), therapist, null).andExpect(status().isOk()));
+        List<Long> ids = new ArrayList<>();
+        colleagues.forEach(c -> ids.add(c.get("id").asLong()));
+        assertThat(ids).contains(otherId).doesNotContain(therapistId);
+        call(get("/api/therapist/colleagues"), p.token, null).andExpect(status().isForbidden());
+
+        // Only the patient's own therapist (or an admin) can hand them over, and only to someone.
+        call(put("/api/therapist/patients/" + p.id + "/therapist"), otherTherapist, Map.of("therapistId", otherId)).andExpect(status().isNotFound());
+        call(put("/api/therapist/patients/" + p.id + "/therapist"), therapist, Map.of()).andExpect(status().isBadRequest());
+
+        call(put("/api/therapist/patients/" + p.id + "/therapist"), therapist, Map.of("therapistId", otherId, "reason", "Moving clinics"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.therapistId").value(otherId));
+        call(get("/api/therapist/patients/" + p.id), therapist, null).andExpect(status().isNotFound());
+        call(get("/api/therapist/patients/" + p.id), otherTherapist, null).andExpect(status().isOk());
+        assertThat(types(read(call(get("/api/notifications"), otherTherapist, null)))).contains("PATIENT_ASSIGNED");
+    }
+
+    // ================================================================== admins and clinical decisions
+
+    @Test
+    void adminsMayMakeClinicalDecisions() throws Exception {
+        Patient p = newPatient(true);
+        long id = read(call(post("/api/patient/assessments"), p.token, Map.of()).andExpect(status().isCreated())).get("id").asLong();
+        call(put("/api/patient/assessments/" + id), p.token, assessmentBody(0, 65)).andExpect(status().isOk());
+        call(post("/api/patient/assessments/" + id + "/submit"), p.token, null).andExpect(status().isOk());
+        call(post("/api/therapist/assessments/" + id + "/approve"), otherTherapist, Map.of()).andExpect(status().isNotFound());
+        call(post("/api/therapist/assessments/" + id + "/approve"), admin, Map.of("comment", "Approved by admin"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        // The role model says so too.
+        JsonNode roles = read(call(get("/api/admin/permissions"), admin, null));
+        assertThat(roles.get(0).toString()).contains("Approve assessments, prescriptions or videos for any patient");
     }
 
     // ================================================================== assessment → baseline
@@ -149,10 +202,10 @@ class ClinicalWorkflowIntegrationTest {
         assertThat(types(read(call(get("/api/notifications"), therapist, null)))).contains("ASSESSMENT_SUBMITTED");
         call(put("/api/patient/assessments/" + id), p.token, assessmentBody(0, 70)).andExpect(status().isConflict());
 
-        // Patients cannot approve (no access to /api/therapist); other therapists cannot see it; admins cannot decide.
+        // Patients cannot approve (no access to /api/therapist); other therapists cannot see it.
+        // (Admins may decide: see adminsMayMakeClinicalDecisions.)
         call(post("/api/therapist/assessments/" + id + "/approve"), p.token, Map.of()).andExpect(status().isForbidden());
         call(post("/api/therapist/assessments/" + id + "/approve"), otherTherapist, Map.of()).andExpect(status().isNotFound());
-        call(post("/api/therapist/assessments/" + id + "/approve"), admin, Map.of()).andExpect(status().isForbidden());
 
         // Revision request → patient edits → resubmits.
         call(post("/api/therapist/assessments/" + id + "/request-revision"), therapist, Map.of()).andExpect(status().isBadRequest());
@@ -233,13 +286,13 @@ class ClinicalWorkflowIntegrationTest {
         // Not approved yet: the patient cannot log performance; patients can never change targets.
         call(post("/api/patient/performances"), p.token, perf(rxId, 0, 80, 8, 2)).andExpect(status().isConflict());
         call(put("/api/therapist/assignments/" + rxId), p.token, kneePrescription(List.of())).andExpect(status().isForbidden());
-        // Only the treating therapist approves (not another therapist, not an admin).
+        // The treating therapist or an admin approves; another therapist cannot.
         call(post("/api/therapist/assignments/" + rxId + "/approve"), otherTherapist, Map.of("readinessConfirmed", true))
                 .andExpect(status().isNotFound());
         call(post("/api/therapist/assignments/" + rxId + "/approve"), admin, Map.of("readinessConfirmed", true))
-                .andExpect(status().isForbidden());
-        call(post("/api/therapist/assignments/" + rxId + "/approve"), therapist, Map.of("readinessConfirmed", true))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        call(post("/api/therapist/assignments/" + rxId + "/approve"), therapist, Map.of("readinessConfirmed", true))
+                .andExpect(status().isConflict());
         assertThat(types(read(call(get("/api/notifications"), p.token, null)))).contains("PRESCRIPTION_APPROVED");
 
         // Patient logs performance; impossible values rejected; another patient cannot use this prescription.
@@ -333,61 +386,25 @@ class ClinicalWorkflowIntegrationTest {
     // ================================================================== YouTube suggestions
 
     @Test
-    void youtubeSuggestionReviewAndResourcesStayIndependentOfPrescriptionApproval() throws Exception {
+    void patientsCannotAddVideosOnlyTheirPhysiotherapistSharesThem() throws Exception {
         Patient p = newPatient(true);
 
-        call(post("/api/patient/video-submissions"), p.token, Map.of("url", "https://vimeo.com/123456")).andExpect(status().isBadRequest());
-        call(post("/api/patient/video-submissions"), p.token, Map.of("url", "<iframe src=\"https://youtube.com/embed/dQw4w9WgXcQ\">"))
-                .andExpect(status().isBadRequest());
-        JsonNode sub = read(call(post("/api/patient/video-submissions"), p.token, Map.of(
-                "url", "https://youtu.be/dQw4w9WgXcQ?t=10", "exerciseId", kneeId,
-                "description", "Knee bends on a chair", "reason", "Looks gentle")).andExpect(status().isCreated()));
-        long subId = sub.get("id").asLong();
-        assertThat(sub.get("status").asText()).isEqualTo("PENDING");
-        assertThat(sub.get("youtubeVideoId").asText()).isEqualTo("dQw4w9WgXcQ");
-        assertThat(sub.get("embedUrl").asText()).isEqualTo("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0");
-        assertThat(sub.get("thumbnailUrl").asText()).isEqualTo("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
-        call(post("/api/patient/video-submissions"), p.token, Map.of("url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
-                .andExpect(status().isConflict());
+        // Patients cannot add videos: only staff use the video library.
+        call(post("/api/therapist/videos/library"), p.token, Map.of("url", "https://youtu.be/dQw4w9WgXcQ")).andExpect(status().isForbidden());
 
-        JsonNode notification = first(read(call(get("/api/notifications?unreadOnly=true"), therapist, null)), "type", "VIDEO_SUBMITTED");
-        assertThat(notification.get("title").asText()).contains("Pat");
-        assertThat(notification.get("message").asText()).contains("youtube.com/watch?v=dQw4w9WgXcQ", "Seated Knee Flexion", "Knee bends on a chair");
-        assertThat(notification.get("link").asText()).isEqualTo("/therapist/videos/" + subId);
+        // The physiotherapist adds a video to the library and shares it with their own patient only.
+        long videoId = read(call(post("/api/therapist/videos/library"), therapist,
+                Map.of("url", "https://www.youtube.com/shorts/abcdefghijk", "exerciseId", kneeId)).andExpect(status().isCreated())).get("id").asLong();
+        call(post("/api/therapist/patients/" + p.id + "/video-resources"), otherTherapist, Map.of("videoId", videoId))
+                .andExpect(status().isNotFound());
+        call(post("/api/therapist/patients/" + p.id + "/video-resources"), therapist,
+                Map.of("videoId", videoId, "instructions", "Watch before your session")).andExpect(status().isCreated());
 
-        // Notifications belong to their recipient.
-        call(put("/api/notifications/" + notification.get("id").asLong() + "/read"), p.token, null).andExpect(status().isNotFound());
-        long unread = read(call(get("/api/notifications/unread-count"), therapist, null)).get("unread").asLong();
-        call(put("/api/notifications/" + notification.get("id").asLong() + "/read"), therapist, null).andExpect(jsonPath("$.read").value(true));
-        assertThat(read(call(get("/api/notifications/unread-count"), therapist, null)).get("unread").asLong()).isEqualTo(unread - 1);
-
-        // Review rights: only the assigned therapist; reason required for reject/revision.
-        call(post("/api/therapist/videos/submissions/" + subId + "/approve"), otherTherapist, Map.of()).andExpect(status().isNotFound());
-        call(post("/api/therapist/videos/submissions/" + subId + "/approve"), admin, Map.of()).andExpect(status().isForbidden());
-        call(post("/api/therapist/videos/submissions/" + subId + "/approve"), p.token, Map.of()).andExpect(status().isForbidden());
-        call(post("/api/therapist/videos/submissions/" + subId + "/reject"), therapist, Map.of()).andExpect(status().isBadRequest());
-
-        call(post("/api/therapist/videos/submissions/" + subId + "/request-revision"), therapist, Map.of("reason", "Find one filmed from the side"))
-                .andExpect(jsonPath("$.status").value("REVISION_REQUESTED"));
-        assertThat(types(read(call(get("/api/notifications"), p.token, null)))).contains("VIDEO_REVISION_REQUESTED");
-        call(put("/api/patient/video-submissions/" + subId), p.token, Map.of("url", "https://www.youtube.com/shorts/abcdefghijk",
-                "exerciseId", kneeId, "description", "Side view")).andExpect(jsonPath("$.status").value("PENDING"))
-                .andExpect(jsonPath("$.youtubeVideoId").value("abcdefghijk"));
-
-        JsonNode approved = read(call(post("/api/therapist/videos/submissions/" + subId + "/approve"), therapist,
-                Map.of("feedback", "Good example", "instructions", "Watch before your session")).andExpect(status().isOk()));
-        assertThat(approved.get("status").asText()).isEqualTo("APPROVED");
-        List<String> transitions = new ArrayList<>();
-        approved.get("history").forEach(h -> transitions.add(h.get("toStatus").asText()));
-        assertThat(transitions).containsExactly("PENDING", "REVISION_REQUESTED", "PENDING", "APPROVED");
-        call(post("/api/therapist/videos/submissions/" + subId + "/reject"), therapist, Map.of("reason", "x")).andExpect(status().isConflict());
-
-        // Approved video is a resource for the patient …
+        // The shared video is a resource for the patient …
         JsonNode videos = read(call(get("/api/patient/videos"), p.token, null));
         assertThat(videos.get("resources")).hasSize(1);
         assertThat(videos.at("/resources/0/video/youtubeVideoId").asText()).isEqualTo("abcdefghijk");
         assertThat(videos.at("/resources/0/notice").asText()).contains("Educational resource only");
-        assertThat(types(read(call(get("/api/notifications"), p.token, null)))).contains("VIDEO_APPROVED");
         // … but it does not authorise the movement: the knee exercise is still not in the program.
         call(get("/api/assignments"), p.token, null).andExpect(jsonPath("$.length()").value(0));
         call(post("/api/patient/performances"), p.token, perf(999999, 0, 50, 5, 1)).andExpect(status().isNotFound());
@@ -397,8 +414,6 @@ class ClinicalWorkflowIntegrationTest {
         call(delete("/api/therapist/video-resources/" + resourceId), otherTherapist, null).andExpect(status().isNotFound());
         call(delete("/api/therapist/video-resources/" + resourceId), therapist, null).andExpect(status().isNoContent());
         assertThat(read(call(get("/api/patient/videos"), p.token, null)).get("resources")).isEmpty();
-        call(get("/api/therapist/videos/submissions/" + subId), otherTherapist, null).andExpect(status().isNotFound());
-        assertThat(read(call(get("/api/therapist/videos/history"), therapist, null))).isNotEmpty();
     }
 
     // ================================================================== exercise library
@@ -449,7 +464,7 @@ class ClinicalWorkflowIntegrationTest {
     /** A patient account created by the admin, optionally assigned to {@link #therapist}. */
     private Patient newPatient(boolean assigned) throws Exception {
         Map<String, Object> body = new HashMap<>(Map.of("firstName", "Pat", "lastName", "Patient", "email", unique("pat"),
-                "temporaryPassword", "Temp1234", "role", "PATIENT"));
+                "temporaryPassword", "Temp1234", "role", "PATIENT", "dateOfBirth", "1980-05-20"));
         if (assigned) body.put("therapistId", therapistId);
         JsonNode created = read(call(post("/api/admin/users"), admin, body).andExpect(status().isCreated()));
         return new Patient(created.get("id").asLong(), login(created.get("email").asText(), "Temp1234"));

@@ -47,6 +47,22 @@ app:
   youtube:
     # Title/channel lookup through YouTube's public oEmbed endpoint (no API key). Set false to disable.
     metadata-enabled: ${YOUTUBE_METADATA_ENABLED:true}
+    # "New exercise from video" with a YouTube link uses the yt-dlp tool (installed in the Docker
+    # image). Locally: install yt-dlp, or point YOUTUBE_DOWNLOADER at it. The file is deleted after use.
+    downloader: ${YOUTUBE_DOWNLOADER:yt-dlp}
+    import-max-seconds: ${YOUTUBE_IMPORT_MAX_SECONDS:180}
+    import-max-megabytes: ${YOUTUBE_IMPORT_MAX_MB:150}
+    import-timeout-seconds: ${YOUTUBE_IMPORT_TIMEOUT_SECONDS:180}
+  # Welcome emails with sign-in details for new accounts. Sent only when MAIL_HOST is set
+  # (see config/MailConfig.java and docs/DEPLOYMENT.md).
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    starttls: ${MAIL_STARTTLS:true}
+    from: ${MAIL_FROM:}
+  public-url: ${APP_PUBLIC_URL:http://localhost:5173}
   seed:
     demo-data: ${SEED_DEMO_DATA:false}
     demo-password: ${DEMO_USER_PASSWORD:}

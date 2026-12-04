@@ -56,7 +56,7 @@ export default function Notifications() {
           </button>
         </div>
       </div>
-      {error && <div className="alert error" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <div className="alert error mb-12">{error}</div>}
       <section className="card">
         {list.loading && <Spinner />}
         {list.error && <ErrorState message={list.error} onRetry={list.reload} />}

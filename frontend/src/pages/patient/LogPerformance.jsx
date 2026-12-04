@@ -76,12 +76,11 @@ function LogForm({ rx }) {
           <section className="card">
             <h2>Your physiotherapist&apos;s targets</h2>
             <ul className="list">{rx.targets.map((t) => <li key={t.id} className="list-item"><div className="main">{t.label}</div><strong>{formatMeasured(t, t.unit)}</strong></li>)}</ul>
-            <p className="small muted">Targets are set by your physiotherapist and only they can change them.</p>
           </section>
         )}
         <section className="card">
           <h2>What you did</h2>
-          <div className="grid cols-3" style={{ gap: 0, columnGap: 12 }}>
+          <div className="grid cols-3 row-tight">
             <Field label="Repetitions" htmlFor="lp-reps" error={state.fields.repsCompleted} help={`Prescribed: ${rx.targetReps}`}><input id="lp-reps" type="number" min="0" max="1000" className="input" value={form.repsCompleted} onChange={setNum("repsCompleted")} /></Field>
             <Field label="Sets" htmlFor="lp-sets" error={state.fields.setsCompleted} help={`Prescribed: ${rx.setsPerSession}`}><input id="lp-sets" type="number" min="0" max="50" className="input" value={form.setsCompleted} onChange={setNum("setsCompleted")} /></Field>
             <Field label="Duration (seconds)" htmlFor="lp-dur" error={state.fields.durationSeconds} help="Optional"><input id="lp-dur" type="number" min="0" max="86400" className="input" value={form.durationSeconds} onChange={setNum("durationSeconds")} /></Field>
@@ -99,7 +98,7 @@ function LogForm({ rx }) {
             </Field>
           </div>
           {form.painLevel !== "" && form.painLevel >= 7 && (
-            <div className="alert warning small" style={{ marginBottom: 12 }}>High pain will be flagged to your physiotherapist. Stop the exercise if the pain is sharp or getting worse.</div>
+            <div className="alert warning small mb-12">High pain will be flagged to your physiotherapist. Stop the exercise if the pain is sharp or getting worse.</div>
           )}
         </section>
         {params.length > 0 && (

@@ -4,7 +4,7 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!assets/|mediapipe/|models/|favicon.svg|icons.svg).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!assets/|mediapipe/|models/|favicon.svg|icons.svg|robots.txt).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",

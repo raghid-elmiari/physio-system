@@ -100,6 +100,10 @@ export class SessionRecorder {
       case "TRACKING_LOST":
         mapped = { eventType: "TRACKING_LOST", message: e.message };
         break;
+      case "TARGET_ADAPTED":
+        // For the physiotherapist: the set's target moved to what the patient could reach.
+        mapped = { eventType: "TARGET_ADAPTED", value: e.targetAngle, message: `Target adapted from ${Math.round(e.prescribedAngle)}° to ${Math.round(e.targetAngle)}°` };
+        break;
       default:
         return;
     }

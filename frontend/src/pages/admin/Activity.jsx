@@ -37,7 +37,7 @@ export default function Activity() {
         {log.data?.entries.length === 0 && <EmptyState icon="🗂" title="No activity recorded" />}
         <ul className="list">
           {(log.data?.entries || []).map((e) => (
-            <li key={e.id} className="list-item" style={{ alignItems: "flex-start" }}>
+            <li key={e.id} className="list-item items-start">
               <div className="main">
                 <div className="title small">{e.summary}</div>
                 <div className="sub">
@@ -51,7 +51,7 @@ export default function Activity() {
           ))}
         </ul>
         {total > PAGE_SIZE && (
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="row mt-12">
             <button type="button" className="btn secondary sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
             <span className="small muted">Page {page + 1} of {Math.ceil(total / PAGE_SIZE)}</span>
             <button type="button" className="btn secondary sm" disabled={(page + 1) * PAGE_SIZE >= total} onClick={() => setPage(page + 1)}>Older</button>

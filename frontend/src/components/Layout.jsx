@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { offlineQueue, syncPendingSessions } from "../platform/sync";
 import NotificationBell from "./NotificationBell";
+import ThemeToggle from "./ThemeToggle";
+import BrandMark from "./BrandMark";
 
 const Icon = {
   home: <path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
@@ -27,7 +29,6 @@ function NavIcon({ name }) {
 // `bottom: false` keeps an item out of the phone bottom bar (reachable from the header / pages).
 const PATIENT_NAV = [
   { to: "/dashboard", label: "Home", icon: "home" },
-  { to: "/assessment", label: "Assessment", icon: "assessment" },
   { to: "/exercises", label: "Exercises", icon: "exercises", bottom: false },
   { to: "/history", label: "History", icon: "history", bottom: false },
   { to: "/progress", label: "Progress", icon: "progress" },
@@ -83,7 +84,7 @@ export default function Layout() {
     <>
       <header className="app-header no-print">
         <Link to="/dashboard" className="brand">
-          <span className="brand-mark" aria-hidden="true">PC</span>
+          <BrandMark />
           <span>PhysioCoach</span>
         </Link>
         <nav className="top-nav" aria-label="Main">
@@ -94,6 +95,7 @@ export default function Layout() {
           ))}
         </nav>
         <div className="header-user">
+          <ThemeToggle />
           <NotificationBell />
           {pending > 0 && <span className="badge warning" title="Sessions waiting to upload">{pending} unsynced</span>}
           <NavLink to="/profile" className="name">

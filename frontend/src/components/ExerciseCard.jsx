@@ -2,11 +2,13 @@ import { Link } from "react-router-dom";
 import { DIFFICULTY_LABELS, formatMeasured } from "../lib/clinicalLabels";
 import { useAuth } from "../context/AuthContext";
 import { PrescriptionStatusBadge } from "./clinical";
-import { formatCalendarDate, toIsoDate } from "../lib/format";
+import { formatCalendarDate } from "../lib/format";
+import { useToday } from "../lib/useToday";
 
 /** Card for an exercise, optionally as part of a therapist assignment. */
 export default function ExerciseCard({ exercise, assignment }) {
   const { user } = useAuth();
+  const today = useToday();
   const isPatient = user?.role === "PATIENT";
   // Patients can only perform approved prescriptions; staff may try any exercise.
   const canPerform = isPatient ? !!assignment?.startable : true;
@@ -14,12 +16,12 @@ export default function ExerciseCard({ exercise, assignment }) {
   const weekly = assignment?.sessionsPerWeek;
   const done = assignment?.completedSessionsLast7Days ?? 0;
   const startUrl = `/session/live/${exercise.id}${assignment ? `?assignment=${assignment.id}` : ""}`;
-  const startsLater = assignment?.startDate && assignment.startDate > toIsoDate(new Date());
+  const startsLater = assignment?.startDate && assignment.startDate > today;
 
   return (
     <div className="card exercise-card">
       <div className="row">
-        <h3 style={{ margin: 0 }}>{exercise.name}</h3>
+        <h3 className="m-0">{exercise.name}</h3>
         <span className="spacer" />
         {exercise.cameraMonitoringSupported ? <span className="badge primary">Camera coach</span> : <span className="badge">No camera analysis yet</span>}
       </div>
@@ -44,7 +46,6 @@ export default function ExerciseCard({ exercise, assignment }) {
       {assignment?.targets?.length > 0 && (
         <p className="small"><strong>Targets:</strong> {assignment.targets.map((t) => `${t.label} ${formatMeasured(t, t.unit)}`).join(" · ")}</p>
       )}
-      {isPatient && !assignment && <p className="small muted">Not in your program. Your physiotherapist decides which exercises you do.</p>}
       <div className="actions">
         {exercise.cameraMonitoringSupported && canPerform && (
           <Link className="btn" to={startUrl}>

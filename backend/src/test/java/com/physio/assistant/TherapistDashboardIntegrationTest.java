@@ -67,6 +67,10 @@ class TherapistDashboardIntegrationTest {
         String patientToken = login(patient.get("email").asText(), "Temp1234");
         call(get("/api/users/me"), patientToken, null).andExpect(jsonPath("$.role").value("PATIENT"));
 
+        // Date of birth is required.
+        call(post("/api/therapist/patients/new"), therapistToken, Map.of("firstName", "X", "lastName", "Y", "email", "nodob-" + System.nanoTime() + "@test.local", "temporaryPassword", "Temp1234"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.dateOfBirth").exists());
+
         // Duplicate email is rejected.
         call(post("/api/therapist/patients/new"), therapistToken, newPatientBody("X", "Y", patient.get("email").asText()))
                 .andExpect(status().isConflict());
@@ -340,7 +344,7 @@ class TherapistDashboardIntegrationTest {
     }
 
     private static Map<String, Object> newPatientBody(String firstName, String lastName, String email) {
-        return Map.of("firstName", firstName, "lastName", lastName, "email", email, "temporaryPassword", "Temp1234");
+        return Map.of("firstName", firstName, "lastName", lastName, "email", email, "temporaryPassword", "Temp1234", "dateOfBirth", "1980-05-20");
     }
 
     private Map<String, Object> prescriptionBody(int reps, int sets, int perWeek) {

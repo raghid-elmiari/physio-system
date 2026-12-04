@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { clearTokens, errorMessage, fieldErrors, getRefreshToken, isNetworkError, onAuthChange, refreshSession, setTokens } from "../api/client";
+import { clearTokens, errorMessage, fieldErrors, getRefreshToken, isNetworkError, onAuthChange, refreshSession, saveAccount, setTokens } from "../api/client";
 import { authApi } from "../api/services";
 
 const AuthContext = createContext(null);
@@ -65,24 +65,15 @@ export function AuthProvider({ children }) {
   );
 
   const login = useCallback(
-    async (email, password) => {
+    async (email, password, remember = true) => {
       try {
-        applyAuth(await authApi.login(email.trim(), password));
+        const data = await authApi.login(email.trim(), password);
+        applyAuth(data);
+        // Remember who signs in on this device (never the password).
+        if (remember) saveAccount(data.user || { email: email.trim() });
         return { ok: true };
       } catch (err) {
         return { ok: false, message: errorMessage(err, "Login failed"), fieldErrors: fieldErrors(err) };
-      }
-    },
-    [applyAuth]
-  );
-
-  const register = useCallback(
-    async (form) => {
-      try {
-        applyAuth(await authApi.register({ ...form, email: form.email.trim() }));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, message: errorMessage(err, "Registration failed"), fieldErrors: fieldErrors(err) };
       }
     },
     [applyAuth]
@@ -110,7 +101,7 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const value = useMemo(() => ({ user, status, login, register, logout, updateUser }), [user, status, login, register, logout, updateUser]);
+  const value = useMemo(() => ({ user, status, login, logout, updateUser }), [user, status, login, logout, updateUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

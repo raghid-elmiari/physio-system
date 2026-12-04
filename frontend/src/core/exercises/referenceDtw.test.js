@@ -112,3 +112,19 @@ describe("reference-matching analyzer", () => {
     expect(checksFor({ reference })[0]).toMatch(/3 reference repetitions/);
   });
 });
+
+describe("reference-matching analyzer robustness", () => {
+  it("does not ask a slow but steadily moving patient to go further", () => {
+    // Raise takes ~8 s (~10 deg/s): slow, but progressing the whole time.
+    const kf = [rest(0), rest(1000), { at: 9000, leftAbduction: 88, rightAbduction: 88 }, { at: 10400, leftAbduction: 88, rightAbduction: 88 }, rest(12000), rest(12800)];
+    const { events } = run(kf);
+    expect(events.some((e) => e.type === "ERROR_STARTED" && e.code === "RANGE_TOO_LOW")).toBe(false);
+  });
+
+  it("still asks for more range when the patient stalls short of the reference", () => {
+    const mid = { leftAbduction: 55, rightAbduction: 55 };
+    const kf = [rest(0), rest(1000), { at: 2200, ...mid }, { at: 4800, ...mid }, rest(6000), rest(6800)];
+    const { events } = run(kf);
+    expect(events.some((e) => e.type === "ERROR_STARTED" && e.code === "RANGE_TOO_LOW")).toBe(true);
+  });
+});

@@ -11,6 +11,7 @@ import ReportsPanel from "../../features/patients/ReportsPanel";
 import AssessmentsPanel from "../../features/patients/AssessmentsPanel";
 import RehabPanel from "../../features/patients/RehabPanel";
 import VideosPanel from "../../features/patients/VideosPanel";
+import TransferPatient from "../../features/patients/TransferPatient";
 import { useAuth } from "../../context/AuthContext";
 
 const TABS = [
@@ -30,7 +31,8 @@ export default function PatientDetail() {
   const patient = useApi(() => therapistApi.patient(patientId), [patientId]);
   const { user } = useAuth();
   // Therapists only ever see their own patients; administrators can view but not make clinical decisions.
-  const canDecide = user?.role === "THERAPIST";
+  // The assigned physiotherapist or an administrator (the server enforces the same rule).
+  const canDecide = (user?.role === "THERAPIST" || user?.role === "ADMIN");
 
   if (patient.loading && !patient.data) return <main className="page"><Spinner /></main>;
   if (patient.error) return <main className="page"><ErrorState message={patient.error} onRetry={patient.reload} /></main>;
@@ -52,6 +54,7 @@ export default function PatientDetail() {
             </span>
           </div>
         </div>
+        <TransferPatient patient={p} isAdmin={user?.role === "ADMIN"} onTransferred={patient.reload} />
       </div>
 
       <nav className="tabs" aria-label="Patient sections">

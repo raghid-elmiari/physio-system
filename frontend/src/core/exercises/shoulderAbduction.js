@@ -18,8 +18,10 @@
 
 import { assessTracking } from "../analysis/tracking.js";
 import { ErrorDetector } from "../analysis/ErrorDetector.js";
-import { Ema, RateEstimator, angleBetween, angleFromVertical2d, jointAngle, mid, sub, toAspect } from "../pose/geometry.js";
+import { StallDetector } from "../analysis/StallDetector.js";
+import { AngleFilter, RateEstimator, angleBetween, angleFromVertical2d, jointAngle, mid, sub, toAspect } from "../pose/geometry.js";
 import { LANDMARK as L } from "../pose/landmarks.js";
+import { meanScore, scoreRepetition } from "./repScore.js";
 
 export const ANALYZER_KEY = "shoulder_abduction_bilateral";
 
@@ -39,7 +41,10 @@ export const DEFAULT_CONFIG = Object.freeze({
   trackingGraceMs: 600, // brief landmark dropouts shorter than this are ignored
   abandonRepAfterMs: 2000, // a repetition in progress is discarded after this long without tracking
   startHoldMs: 500, // arms must rest this long before the first repetition starts
-  plateauMs: 1200, // stalling below target this long triggers "lift higher"
+  plateauMs: 1200, // no progress (< plateauMinGainDeg) below target this long triggers "lift higher"
+  plateauMinGainDeg: 3, // a slow but steady raise keeps gaining angle and is NOT a plateau
+  minArmPlaneRatio: 0.75, // projected upper-arm length vs. its length at rest; below = arm moving forward, not sideways
+  armPlaneCheckAboveDeg: 60, // the projection check is only meaningful once the arm is well away from the body
 });
 
 export const PHASE_LABELS = Object.freeze({
@@ -87,6 +92,14 @@ export const ERROR_CATALOG = Object.freeze({
     message: "Relax your shoulders down, away from your ears.",
     landmarks: [L.left_shoulder, L.right_shoulder],
   },
+  ARM_FORWARD: {
+    // In a front view an arm raised forward (flexion) foreshortens: its projected length shrinks
+    // while the 2D angle can still read as "shoulder height", so without this check a forward
+    // raise would be counted as a correct abduction.
+    priority: 80,
+    message: "Raise your arms out to the side, not forward.",
+    landmarks: [L.left_elbow, L.right_elbow],
+  },
   UNEVEN_ARMS: {
     priority: 55,
     message: "Raise both arms evenly.",
@@ -123,7 +136,15 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
   const cfg = { ...DEFAULT_CONFIG, ...(overrides || {}) };
   const errors = new ErrorDetector(ERROR_CATALOG, { persistMs: cfg.errorPersistMs });
 
-  const smooth = { left: new Ema(0.5), right: new Ema(0.5), elbowL: new Ema(0.5), elbowR: new Ema(0.5), lean: new Ema(0.4) };
+  const smooth = {
+    left: new AngleFilter(),
+    right: new AngleFilter(),
+    elbowL: new AngleFilter(),
+    elbowR: new AngleFilter(),
+    lean: new AngleFilter({ alpha: 0.4 }),
+    armLenL: new AngleFilter(),
+    armLenR: new AngleFilter(),
+  };
   const rate = new RateEstimator(200);
 
   const st = {
@@ -140,10 +161,14 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
     setCompleteAnnounced: false,
     earBaseline: null,
     peakAngles: [],
+    repScores: [],
+    lastT: null,
+    armLenBaseline: null, // {left, right}: upper-arm length / torso length with the arms at rest
   };
 
   function newRep(t, m) {
-    return { start: t, peak: m, reachedTarget: false, holdStart: null, holdAchieved: false, errors: new Set(), plateauSince: null };
+    return { start: t, peak: m, reachedTarget: false, holdStart: null, holdAchieved: false, errors: new Set(),
+      stall: new StallDetector({ windowMs: cfg.plateauMs, minGain: cfg.plateauMinGainDeg }) };
   }
 
   function snapshot(t, extra) {
@@ -179,6 +204,12 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
     const lean = angleFromVertical2d(hipMid, shoulderMid);
     const shoulderWidth = Math.hypot(p(L.left_shoulder).x - p(L.right_shoulder).x, p(L.left_shoulder).y - p(L.right_shoulder).y);
 
+    // Upper-arm length normalised by torso length (robust to camera distance). Torso length,
+    // not shoulder width, because shoulder width itself shrinks if the patient turns.
+    const torso = Math.hypot(shoulderMid.x - hipMid.x, shoulderMid.y - hipMid.y);
+    const armLenL = torso > 0 ? Math.hypot(p(L.left_elbow).x - p(L.left_shoulder).x, p(L.left_elbow).y - p(L.left_shoulder).y) / torso : NaN;
+    const armLenR = torso > 0 ? Math.hypot(p(L.right_elbow).x - p(L.right_shoulder).x, p(L.right_elbow).y - p(L.right_shoulder).y) / torso : NaN;
+
     let earDist = null;
     const earsVisible = OPTIONAL_EARS.every((i) => (frame.landmarks[i]?.visibility ?? 0) >= cfg.minVisibility);
     if (earsVisible && shoulderWidth > 0) {
@@ -186,7 +217,7 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
       const dr = p(L.right_shoulder).y - p(L.right_ear).y;
       earDist = (dl + dr) / 2 / shoulderWidth;
     }
-    return { left, right, elbowL, elbowR, lean, earDist };
+    return { left, right, elbowL, elbowR, lean, earDist, armLenL, armLenR };
   }
 
   function update(frame) {
@@ -233,6 +264,8 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
     const elbowL = smooth.elbowL.update(f.elbowL, t);
     const elbowR = smooth.elbowR.update(f.elbowR, t);
     const lean = smooth.lean.update(f.lean, t);
+    const armLenL = smooth.armLenL.update(f.armLenL, t);
+    const armLenR = smooth.armLenR.update(f.armLenR, t);
     const m = (left + right) / 2;
     const lo = Math.min(left, right);
     const hi = Math.max(left, right);
@@ -250,6 +283,7 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
           if (t - st.restSince >= cfg.startHoldMs) {
             st.phase = "REST";
             if (f.earDist != null) st.earBaseline = f.earDist;
+            st.armLenBaseline = { left: armLenL, right: armLenR };
             events.push({ type: "READY", t });
           }
         } else {
@@ -260,6 +294,10 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
       }
       case "REST": {
         if (f.earDist != null) st.earBaseline = st.earBaseline == null ? f.earDist : 0.9 * st.earBaseline + 0.1 * f.earDist;
+        if (Number.isFinite(armLenL) && Number.isFinite(armLenR)) {
+          const b = st.armLenBaseline;
+          st.armLenBaseline = b ? { left: 0.9 * b.left + 0.1 * armLenL, right: 0.9 * b.right + 0.1 * armLenR } : { left: armLenL, right: armLenR };
+        }
         if (m > cfg.restMaxAngle + 5) {
           st.phase = "RAISING";
           st.rep = newRep(t, m);
@@ -276,11 +314,10 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
           rep.plateauSince = null;
         } else if (m < rep.peak - 15) {
           st.phase = "LOWERING";
-        } else if (Math.abs(speed) < 15 && m > cfg.restMaxAngle + 15) {
-          rep.plateauSince ??= t;
-          if (t - rep.plateauSince >= cfg.plateauMs) conditions.push({ code: "RANGE_TOO_LOW" });
-        } else {
-          rep.plateauSince = null;
+        } else if (rep.stall.update(t, m) && m > cfg.restMaxAngle + 15) {
+          // Stall = less than plateauMinGainDeg gained over the last plateauMs (sliding window):
+          // a slow but steady raise is never told to "lift higher", a creep at the limit is.
+          conditions.push({ code: "RANGE_TOO_LOW" });
         }
         break;
       }
@@ -335,6 +372,21 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
         }
       }
       if (hi > cfg.maxAngle) conditions.push({ code: "ARMS_TOO_HIGH" });
+      const base = st.armLenBaseline;
+      if (base && base.left > 0 && base.right > 0) {
+        const fwdL = left > cfg.armPlaneCheckAboveDeg && armLenL / base.left < cfg.minArmPlaneRatio;
+        const fwdR = right > cfg.armPlaneCheckAboveDeg && armLenR / base.right < cfg.minArmPlaneRatio;
+        if (fwdL || fwdR) {
+          conditions.push({
+            code: "ARM_FORWARD",
+            detail: fwdL && fwdR ? {} : {
+              side: fwdL ? "left" : "right",
+              message: `Move your ${fwdL ? "left" : "right"} arm out to the side, in line with your body.`,
+              landmarks: [fwdL ? L.left_elbow : L.right_elbow],
+            },
+          });
+        }
+      }
       // Also checked in HOLDING: a fast swing usually overshoots into the hold phase.
       if (Math.abs(speed) > cfg.maxAngularSpeedDegPerSec) conditions.push({ code: "MOVING_TOO_FAST" });
       if (m > 40 && Math.abs(left - right) > cfg.maxAsymmetryDeg) {
@@ -354,7 +406,15 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
     const { active, started, resolved } = errors.update(t, conditions);
     for (const e of started) events.push({ type: "ERROR_STARTED", t, code: e.code, message: e.message, priority: e.priority, side: e.detail?.side });
     for (const e of resolved) events.push({ type: "ERROR_RESOLVED", t, code: e.code, durationMs: e.durationMs });
-    if (st.rep) for (const e of active) st.rep.errors.add(e.code);
+    if (st.rep) {
+      const dt = st.lastT == null ? 0 : Math.min(250, Math.max(0, t - st.lastT));
+      st.rep.errorMs ??= {};
+      for (const e of active) {
+        st.rep.errors.add(e.code);
+        st.rep.errorMs[e.code] = (st.rep.errorMs[e.code] || 0) + dt;
+      }
+    }
+    st.lastT = t;
     if (prevPhase !== st.phase) events.push({ type: "PHASE_CHANGED", t, from: prevPhase, to: st.phase });
 
     if (!st.setCompleteAnnounced && st.repCount >= targetReps) {
@@ -374,6 +434,7 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
         leftElbowDeg: round1(elbowL),
         rightElbowDeg: round1(elbowR),
         trunkLeanDeg: round1(lean),
+        armPlaneRatio: st.armLenBaseline ? round2(Math.min(armLenL / st.armLenBaseline.left, armLenR / st.armLenBaseline.right)) : null,
         angularSpeedDegPerSec: round1(speed),
         progressToTarget: Math.max(0, Math.min(1, lo / cfg.targetAngle)),
       },
@@ -388,11 +449,14 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
       const correct = rep.errors.size === 0;
       if (correct) st.correctReps += 1;
       st.peakAngles.push(rep.peak);
+      const score = scoreRepetition({ durationMs: t - rep.start, errors: rep.errors, errorMs: rep.errorMs || {} });
+      st.repScores.push(score);
       events.push({
         type: "REP_COMPLETED",
         t,
         repNumber: st.repCount,
         correct,
+        score,
         errors: [...rep.errors],
         peakAngle: round1(rep.peak),
         durationMs: t - rep.start,
@@ -417,6 +481,7 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
         peakAbductionDeg: peaks.length ? round1(Math.max(...peaks)) : null,
         meanPeakAbductionDeg: peaks.length ? round1(peaks.reduce((a, b) => a + b, 0) / peaks.length) : null,
         incompleteReps: st.incompleteReps,
+        formScorePct: meanScore(st.repScores),
       };
     },
   };
@@ -424,6 +489,10 @@ export function createEvaluator(overrides = {}, { targetReps = 10 } = {}) {
 
 function round1(x) {
   return Number.isFinite(x) ? Math.round(x * 10) / 10 : null;
+}
+
+function round2(x) {
+  return Number.isFinite(x) ? Math.round(x * 100) / 100 : null;
 }
 
 /** Spoken prompts specific to this exercise (used by the FeedbackController). */
@@ -441,5 +510,6 @@ export const REFINED_MESSAGES = Object.freeze({
   MOVING_TOO_FAST: "Take about two seconds to raise, and two seconds to lower.",
   SHOULDERS_HIKED: "Let your shoulders drop. Keep your neck long.",
   UNEVEN_ARMS: "Try to keep both hands at the same height.",
+  ARM_FORWARD: "Keep your arms in line with your body, as if sliding them along a wall.",
   RANGE_TOO_LOW: "A little higher, until your arms are level with your shoulders.",
 });

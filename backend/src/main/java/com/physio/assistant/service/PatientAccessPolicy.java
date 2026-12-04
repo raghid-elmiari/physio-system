@@ -41,19 +41,22 @@ public class PatientAccessPolicy {
     }
 
     /**
-     * Clinical decisions (approving assessments, prescriptions and videos) belong to the
-     * patient's assigned physiotherapist only. Others who may see the patient (another
-     * therapist cannot; an admin can) get 404 or 403 respectively.
+     * Clinical decisions (approving assessments, prescriptions and videos, resuming
+     * prescriptions, sharing videos) belong to the patient's assigned physiotherapist or to an
+     * administrator. Another physiotherapist cannot even see the patient (404).
      */
     public User requireTreatingTherapist(AuthPrincipal staffMember, Long patientId) {
         User patient = requireAccessiblePatient(staffMember, patientId);
         if (!isTreatingTherapist(staffMember, patient)) {
-            throw ApiException.forbidden("Only the patient's assigned physiotherapist can make this decision");
+            throw ApiException.forbidden("Only the patient's assigned physiotherapist or an administrator can make this decision");
         }
         return patient;
     }
 
+    /** True for the patient's assigned physiotherapist, and for any administrator. */
     public boolean isTreatingTherapist(AuthPrincipal staffMember, User patient) {
+        if (patient == null || !patient.isPatient()) return false;
+        if (isAdmin(staffMember)) return true;
         return "THERAPIST".equals(staffMember.role())
                 && patient.getTherapist() != null
                 && patient.getTherapist().getId().equals(staffMember.userId());

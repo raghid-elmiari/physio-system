@@ -184,7 +184,6 @@ export function RehabProgressView({ data, compact = false }) {
       </div>
       <p className="small muted">
         Period {formatCalendarDate(data.periodStart)} – {formatCalendarDate(data.periodEnd)} · Sources: {data.sources?.length ? data.sources.map((s) => SOURCE_LABELS[s] ?? s).join(", ") : "none yet"}.
-        {" "}{data.disclaimer}
       </p>
       {data.exercisesRequiringAttention?.length > 0 && (
         <div className="alert warning">Requires attention: {data.exercisesRequiringAttention.join(", ")}</div>
@@ -193,7 +192,7 @@ export function RehabProgressView({ data, compact = false }) {
       {rows.map((rx) => (
         <section key={rx.assignmentId} className="card">
           <div className="card-head">
-            <h3 style={{ margin: 0 }}>{rx.exerciseName} <PrescriptionStatusBadge status={rx.status} /></h3>
+            <h3 className="m-0">{rx.exerciseName} <PrescriptionStatusBadge status={rx.status} /></h3>
             <span className="small muted">
               {rx.entriesInPeriod} entr{rx.entriesInPeriod === 1 ? "y" : "ies"}
               {rx.expectedEntriesInPeriod ? ` of ~${rx.expectedEntriesInPeriod} expected (${Math.round(rx.completionRatePct ?? 0)}%)` : ""}
@@ -221,7 +220,7 @@ export function RehabProgressView({ data, compact = false }) {
             </div>
           )}
           {!compact && rx.parameters.filter((r) => r.history.length > 0).map((row) => (
-            <div key={row.parameterId} style={{ marginTop: 12 }}>
+            <div key={row.parameterId} className="mt-12">
               <div className="small" style={{ fontWeight: 600 }}>{row.label} over time{row.rangeMeasurement ? " (range span)" : ""}</div>
               <ValueHistoryChart history={row.history} unit={row.unit} label={row.label}
                 baseline={row.baseline ? (row.baseline.value ?? (row.baseline.valueMax != null && row.baseline.valueMin != null ? row.baseline.valueMax - row.baseline.valueMin : null)) : null}
@@ -240,7 +239,7 @@ export function PerformanceList({ entries, renderActions }) {
   return (
     <ul className="list">
       {entries.map((e) => (
-        <li key={e.id} className="list-item" style={{ alignItems: "flex-start" }}>
+        <li key={e.id} className="list-item items-start">
           <div className="main">
             <div className="title">
               {e.exerciseName} <SourceBadge source={e.source} />{" "}

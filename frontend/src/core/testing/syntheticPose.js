@@ -13,6 +13,9 @@ const DEG = Math.PI / 180;
  * @param {number} [pose.leftElbow=178] interior elbow angle (180 = straight)
  * @param {number} [pose.rightElbow=178]
  * @param {number} [pose.trunkLean=0] lateral lean of the upper body (deg)
+ * @param {number} [pose.leftForward=0] how far the left arm's plane of movement is rotated
+ *   toward the camera (deg; 0 = frontal-plane abduction, 90 = forward flexion)
+ * @param {number} [pose.rightForward=0]
  * @param {number} [pose.shrug=0] 0..1, how far the shoulders are hiked toward the ears
  * @param {number} [pose.visibility=0.95]
  * @param {number[]} [pose.hidden] landmark indices to report as not visible
@@ -23,6 +26,8 @@ export function syntheticFrontPose({
   leftElbow = 178,
   rightElbow = 178,
   trunkLean = 0,
+  leftForward = 0,
+  rightForward = 0,
   shrug = 0,
   visibility = 0.95,
   hidden = [],
@@ -61,20 +66,27 @@ export function syntheticFrontPose({
 
   const armLen = 0.14;
   const foreLen = 0.13;
-  const arm = (shoulderIdx, elbowIdx, wristIdx, abduction, elbowAngle, outward) => {
-    const s = lm[shoulderIdx];
-    // Downward trunk direction rotated by lean, then rotated outward by the abduction angle.
-    const base = Math.PI / 2 + trunkLean * DEG; // pointing down (+y)
-    const a = base - outward * abduction * DEG;
-    const ex = s.x + armLen * Math.cos(a);
-    const ey = s.y + armLen * Math.sin(a);
-    set(elbowIdx, ex, ey);
-    const bend = (180 - elbowAngle) * DEG;
-    const fa = a - outward * bend; // forearm folds upward/inward
-    set(wristIdx, ex + foreLen * Math.cos(fa), ey + foreLen * Math.sin(fa));
+  // Image-plane direction of a segment elevated `elev` degrees from the trunk axis, in a plane
+  // rotated `forward` degrees toward the camera from the frontal plane (0 = pure abduction,
+  // 90 = pure forward flexion). The lateral component shrinks by cos(forward) when projected.
+  const dir = (elev, forward, outward) => {
+    const lx = outward * Math.sin(elev * DEG) * Math.cos(forward * DEG);
+    const ly = Math.cos(elev * DEG);
+    const a = trunkLean * DEG;
+    return { x: lx * Math.cos(a) - ly * Math.sin(a), y: lx * Math.sin(a) + ly * Math.cos(a) };
   };
-  arm(L.left_shoulder, L.left_elbow, L.left_wrist, leftAbduction, leftElbow, 1);
-  arm(L.right_shoulder, L.right_elbow, L.right_wrist, rightAbduction, rightElbow, -1);
+  const arm = (shoulderIdx, elbowIdx, wristIdx, abduction, elbowAngle, forward, outward) => {
+    const s = lm[shoulderIdx];
+    const u = dir(abduction, forward, outward);
+    const ex = s.x + armLen * u.x;
+    const ey = s.y + armLen * u.y;
+    set(elbowIdx, ex, ey);
+    // Forearm folds upward/inward in the same plane.
+    const f = dir(abduction + (180 - elbowAngle), forward, outward);
+    set(wristIdx, ex + foreLen * f.x, ey + foreLen * f.y);
+  };
+  arm(L.left_shoulder, L.left_elbow, L.left_wrist, leftAbduction, leftElbow, leftForward, 1);
+  arm(L.right_shoulder, L.right_elbow, L.right_wrist, rightAbduction, rightElbow, rightForward, -1);
 
   for (const i of hidden) lm[i] = { ...lm[i], visibility: 0.1 };
   return lm;

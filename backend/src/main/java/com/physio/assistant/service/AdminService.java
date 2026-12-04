@@ -38,6 +38,7 @@ public class AdminService {
     private final NotificationService notificationService;
     private final AssessmentService assessmentService;
     private final VideoService videoService;
+    private final AccountEmailService accountEmailService;
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
 
@@ -46,7 +47,7 @@ public class AdminService {
                         SessionRepository sessionRepository, ExercisePerformanceRepository performanceRepository,
                         AuditLogRepository auditLogRepository, AuthService authService, AuditService auditService,
                         NotificationService notificationService, AssessmentService assessmentService, VideoService videoService,
-                        PasswordEncoder passwordEncoder, ObjectMapper objectMapper) {
+                        PasswordEncoder passwordEncoder, ObjectMapper objectMapper, AccountEmailService accountEmailService) {
         this.userRepository = userRepository;
         this.assessmentRepository = assessmentRepository;
         this.assignmentRepository = assignmentRepository;
@@ -61,6 +62,7 @@ public class AdminService {
         this.videoService = videoService;
         this.passwordEncoder = passwordEncoder;
         this.objectMapper = objectMapper;
+        this.accountEmailService = accountEmailService;
     }
 
     // ---------------------------------------------------------------- users
@@ -84,7 +86,7 @@ public class AdminService {
     @Transactional
     public AdminUserResponse createUser(AuthPrincipal admin, CreateUserRequest req) {
         String email = AuthService.normalizeEmail(req.email());
-        if (userRepository.existsByEmailIgnoreCase(email)) throw ApiException.conflict("An account with this email already exists");
+        authService.assertEmailAvailable(email, "An account with this email already exists");
         User user = new User();
         user.setFirstName(req.firstName().trim());
         user.setLastName(req.lastName().trim());
@@ -92,6 +94,8 @@ public class AdminService {
         user.setPasswordHash(passwordEncoder.encode(req.temporaryPassword()));
         user.setRole(User.Role.valueOf(req.role()));
         if (user.isPatient()) {
+            if (req.dateOfBirth() == null) throw ApiException.badRequest("Date of birth is required for a patient account");
+            user.setDateOfBirth(req.dateOfBirth());
             user.setRehabStatus(User.RehabStatus.ASSESSMENT);
             if (req.therapistId() != null) user.setTherapist(requireActiveTherapist(req.therapistId()));
         } else if (req.therapistId() != null) {
@@ -104,7 +108,9 @@ public class AdminService {
             notificationService.notify(user.getTherapist(), NotificationService.PATIENT_ASSIGNED,
                     user.getFullName() + " was assigned to you", null, "/patients/" + user.getId(), "USER", user.getId());
         }
-        return toResponse(user);
+        // Email the new user their sign-in details (only when mail is configured).
+        boolean emailed = accountEmailService.sendWelcome(user, req.temporaryPassword());
+        return toResponse(user).withWelcomeEmailSent(emailed);
     }
 
     @Transactional
@@ -121,8 +127,14 @@ public class AdminService {
         if (from == User.Role.THERAPIST && userRepository.countByTherapistId(user.getId()) > 0) {
             throw ApiException.conflict("Reassign this therapist's patients before changing their role");
         }
-        if (from == User.Role.PATIENT && hasClinicalHistory(user)) {
-            throw ApiException.conflict("This patient has clinical records. Deactivate the account and create a separate staff account instead.");
+        if (from == User.Role.PATIENT) {
+            ClinicalRecordSummary records = clinicalRecords(user.getId());
+            if (records.any() && !Boolean.TRUE.equals(req.confirmClinicalHistory())) {
+                throw ApiException.conflict(String.format(
+                        "This patient has clinical records (%d assessment(s), %d prescription(s), %d session(s)). "
+                                + "Confirm to change the role anyway; the records are kept.",
+                        records.assessments(), records.prescriptions(), records.sessions()));
+            }
         }
         user.setRole(to);
         if (from == User.Role.PATIENT) {
@@ -231,27 +243,41 @@ public class AdminService {
         return List.of(
                 new RolePermissions("ADMIN", "Manages accounts, roles and therapist assignments",
                         List.of("Create user accounts", "Change roles", "Activate / deactivate accounts", "Assign and reassign patients",
-                                "View therapist workloads", "View all patients' records", "View the audit log", "Manage system configuration"),
-                        List.of("Approve assessments, prescriptions or videos (clinical decisions belong to the assigned therapist)")),
+                                "View therapist workloads", "View all patients' records", "View the audit log", "Manage system configuration",
+                                "Approve assessments, prescriptions or videos for any patient"),
+                        List.of()),
                 new RolePermissions("THERAPIST", "Treats the patients assigned to them",
                         List.of("See assigned patients only", "Review, correct and approve assessments", "Create, edit and archive library exercises",
                                 "Prescribe exercises and set personal targets", "Approve, pause, resume or discontinue prescriptions",
-                                "Record measurements and give feedback", "Review patient video suggestions", "Generate and share reports"),
+                                "Record measurements and give feedback", "Add and share videos", "Generate and share reports"),
                         List.of("Access other therapists' patients", "Change roles or assignments")),
                 new RolePermissions("PATIENT", "Follows their own rehabilitation program",
                         List.of("Complete and revise their own assessments", "View their approved program and videos",
                                 "Submit performance measurements", "View their own progress and shared reports",
-                                "Suggest YouTube videos", "Receive notifications"),
+                                "Receive notifications"),
                         List.of("Change their role", "See other patients' data", "Modify targets", "Approve their own assessments or videos",
-                                "Add exercises to the library", "Assign exercises to themselves", "Start unapproved exercises")));
+                                "Add exercises to the library", "Assign exercises to themselves", "Start unapproved exercises", "Add videos")));
     }
 
     // ---------------------------------------------------------------- helpers
 
-    private boolean hasClinicalHistory(User patient) {
-        return !assessmentRepository.findByPatientIdOrderByCreatedAtDesc(patient.getId()).isEmpty()
-                || !assignmentRepository.findByPatientIdOrderByCreatedAtDesc(patient.getId()).isEmpty()
-                || sessionRepository.findFirstByUserIdOrderByStartedAtDesc(patient.getId()).isPresent();
+    /** Counts of the clinical records a user has as a patient (shown before a role change). */
+    @Transactional(readOnly = true)
+    public ClinicalRecordSummary clinicalRecords(Long userId) {
+        requireUser(userId);
+        return new ClinicalRecordSummary(
+                assessmentRepository.findByPatientIdOrderByCreatedAtDesc(userId).size(),
+                assignmentRepository.findByPatientIdOrderByCreatedAtDesc(userId).size(),
+                sessionRepository.findByUserIdOrderByStartedAtDesc(userId).size());
+    }
+
+    /** Active physiotherapists, optionally without one (the caller), for patient transfers. */
+    @Transactional(readOnly = true)
+    public List<TherapistOption> activeTherapists(Long exceptId) {
+        return userRepository.findByRoleOrderByLastNameAscFirstNameAsc(User.Role.THERAPIST).stream()
+                .filter(t -> t.getStatus() == User.Status.ACTIVE && !t.getId().equals(exceptId))
+                .map(t -> new TherapistOption(t.getId(), t.getFullName(), t.getEmail()))
+                .toList();
     }
 
     private User requireUser(Long id) {
@@ -270,7 +296,7 @@ public class AdminService {
         return new AdminUserResponse(u.getId(), u.getFirstName(), u.getLastName(), u.getEmail(), u.getRole().name(), u.getStatus().name(),
                 u.getTherapist() == null ? null : u.getTherapist().getId(),
                 u.getTherapist() == null ? null : u.getTherapist().getFullName(),
-                patients, u.getRehabStatus() == null ? null : u.getRehabStatus().name(), u.getCreatedAt(), u.getUpdatedAt());
+                patients, u.getRehabStatus() == null ? null : u.getRehabStatus().name(), u.getCreatedAt(), u.getUpdatedAt(), null);
     }
 
     private AuditEntry toEntry(AuditLog a) {

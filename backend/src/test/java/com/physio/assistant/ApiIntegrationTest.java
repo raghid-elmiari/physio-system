@@ -47,13 +47,18 @@ class ApiIntegrationTest {
         return "user-" + UUID.randomUUID() + "@test.local";
     }
 
+    /** A patient account as an administrator creates it, signed in. Self-registration is closed. */
     private JsonNode register(String email) throws Exception {
-        String body = json.writeValueAsString(Map.of(
-                "firstName", "Ada", "lastName", "Lovelace", "email", email, "password", "Secret123"));
-        String res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return json.readTree(res);
+        User u = new User();
+        u.setFirstName("Ada");
+        u.setLastName("Lovelace");
+        u.setEmail(email);
+        u.setRole(User.Role.PATIENT);
+        u.setRehabStatus(User.RehabStatus.ASSESSMENT);
+        u.setPasswordHash(passwordEncoder.encode("Secret123"));
+        userRepository.save(u);
+        return read(call(post("/api/auth/login"), null, Map.of("email", email, "password", "Secret123"))
+                .andExpect(status().isOk()));
     }
 
     private String token(JsonNode auth) {
@@ -147,6 +152,28 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void oneAccountPerEmailIncludingGmailVariants() throws Exception {
+        String adminEmail = uniqueEmail();
+        createUser(adminEmail, User.Role.ADMIN);
+        String admin = login(adminEmail);
+        String name = "jo.smith" + UUID.randomUUID().toString().substring(0, 8);
+        call(post("/api/admin/users"), admin, Map.of("firstName", "Jo", "lastName", "Smith",
+                "email", name + "@gmail.com", "temporaryPassword", "Temp1234", "role", "PATIENT", "dateOfBirth", "1980-05-20"))
+                .andExpect(status().isCreated());
+        // Same address in capitals, without the dot, with a +tag or on googlemail.com: all one inbox.
+        for (String variant : new String[]{name.toUpperCase() + "@GMAIL.COM", name.replace(".", "") + "@gmail.com",
+                name + "+rehab@gmail.com", name + "@googlemail.com"}) {
+            call(post("/api/admin/users"), admin, Map.of("firstName", "Jo", "lastName", "Smith",
+                    "email", variant, "temporaryPassword", "Temp1234", "role", "PATIENT", "dateOfBirth", "1980-05-20"))
+                    .andExpect(status().isConflict());
+        }
+        // A different inbox is still fine.
+        call(post("/api/admin/users"), admin, Map.of("firstName", "Jo", "lastName", "Smith",
+                "email", name + "x@gmail.com", "temporaryPassword", "Temp1234", "role", "PATIENT", "dateOfBirth", "1980-05-20"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void authErrorsAreConsistentJson() throws Exception {
         call(get("/api/sessions"), null, null)
                 .andExpect(status().isUnauthorized())
@@ -158,17 +185,12 @@ class ApiIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Invalid email or password"));
 
-        call(post("/api/auth/register"), null, Map.of("firstName", "", "lastName", "X", "email", "bad", "password", "short"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors.email").exists())
-                .andExpect(jsonPath("$.fieldErrors.password").exists())
-                .andExpect(jsonPath("$.fieldErrors.firstName").exists());
-
+        // Self-registration is closed: nobody can create their own account.
         String email = uniqueEmail();
-        register(email);
         call(post("/api/auth/register"), null,
                 Map.of("firstName", "A", "lastName", "B", "email", email, "password", "Secret123"))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
+        assertThat(userRepository.existsByEmailIgnoreCase(email)).isFalse();
 
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("{not json"))
                 .andExpect(status().isBadRequest());
@@ -205,6 +227,37 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.analysisConfig.targetAngle").value(80))
                 .andExpect(jsonPath("$.instructions").exists());
         call(get("/api/exercises/999999"), t, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cameraExercisesFromV5MigrationAreServed() throws Exception {
+        String t = token(register(uniqueEmail()));
+        JsonNode list = read(call(get("/api/exercises"), t, null).andExpect(status().isOk()));
+        Map<String, String> expectedMetric = Map.of(
+                "shoulder_flexion", "meanPeakShoulderFlexionDeg",
+                "elbow_flexion", "meanPeakElbowFlexionDeg",
+                "knee_extension_seated", "meanPeakKneeExtensionDeg",
+                "mini_squat", "meanPeakKneeFlexionDeg",
+                "hip_abduction_standing", "meanPeakHipAbductionDeg");
+        int found = 0;
+        for (JsonNode e : list) {
+            String key = e.path("analyzerKey").asText();
+            if (!expectedMetric.containsKey(key)) continue;
+            found++;
+            // Served in full by the detail endpoint, as the live session page loads it.
+            JsonNode d = read(call(get("/api/exercises/" + e.get("id").asLong()), t, null).andExpect(status().isOk()));
+            assertThat(d.get("cameraMonitoringSupported").asBoolean()).as(key).isTrue();
+            assertThat(d.path("analysisConfig").path("view").asText()).as(key).isIn("FRONT", "SIDE");
+            assertThat(d.get("instructions").asText()).as(key).contains("\n");
+            assertThat(d.get("cameraSetup").asText()).as(key).isNotBlank();
+            assertThat(d.get("difficultyLevel").asText()).as(key).isIn("EASY", "MODERATE", "HARD");
+            boolean metricLinked = false;
+            for (JsonNode p : d.get("parameters")) {
+                if (expectedMetric.get(key).equals(p.path("cvMetricKey").asText())) metricLinked = true;
+            }
+            assertThat(metricLinked).as(key + " has a parameter linked to its camera metric").isTrue();
+        }
+        assertThat(found).isEqualTo(expectedMetric.size());
     }
 
     @Test
@@ -254,12 +307,25 @@ class ApiIntegrationTest {
         call(get("/api/sessions/" + sessionId + "/events"), t, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
         call(get("/api/sessions"), t, null)
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("COMPLETED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$[0].accuracyPct").value(75.0));
         call(get("/api/progress"), t, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totals.completedSessions").value(1))
                 .andExpect(jsonPath("$.totals.totalReps").value(4))
                 .andExpect(jsonPath("$.timeline[0].accuracyPct").value(75.0));
+
+        // With a per-repetition form score from the device, accuracy is that score, not correct/total:
+        // 10 reps with 0 fault-free still earns credit for how well each one was done.
+        long s3 = read(call(post("/api/sessions"), t, Map.of("exerciseId", exerciseId))).get("id").asLong();
+        call(post("/api/sessions/" + s3 + "/complete"), t, Map.of("roundsCompleted", 10, "correctReps", 0,
+                "metrics", Map.of("formScorePct", 78.4)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accuracyPct").value("78.40"));
+        // An out-of-range score is ignored (falls back to correct/total).
+        long s4 = read(call(post("/api/sessions"), t, Map.of("exerciseId", exerciseId))).get("id").asLong();
+        call(post("/api/sessions/" + s4 + "/complete"), t, Map.of("roundsCompleted", 4, "correctReps", 2,
+                "metrics", Map.of("formScorePct", 250)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accuracyPct").value("50.00"));
 
         // correctReps > roundsCompleted is rejected
         long s2 = read(call(post("/api/sessions"), t, Map.of("exerciseId", exerciseId))).get("id").asLong();
