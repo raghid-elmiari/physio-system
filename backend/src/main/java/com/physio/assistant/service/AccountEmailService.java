@@ -44,11 +44,11 @@ public class AccountEmailService {
         SimpleMailMessage message = new SimpleMailMessage();
         if (!from.isBlank()) message.setFrom(from);
         message.setTo(user.getEmail());
-        message.setSubject("Your PhysioCoach account");
+        message.setSubject("Your Kinopsis account");
         message.setText(String.join("\n",
                 "Hello " + user.getFirstName() + ",",
                 "",
-                "Your PhysioCoach account has been created.",
+                "Your Kinopsis account has been created.",
                 "",
                 "Sign in at: " + signInUrl,
                 "Email: " + user.getEmail(),
@@ -57,7 +57,7 @@ public class AccountEmailService {
                 "Please change your password after signing in (Profile > Change password).",
                 "If you did not expect this email, contact your clinic.",
                 "",
-                "PhysioCoach"));
+                "Kinopsis"));
         try {
             sender.send(message);
             return true;

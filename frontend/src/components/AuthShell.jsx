@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import BrandMark from "./BrandMark";
+import Brand from "./Brand";
 import ThemeToggle from "./ThemeToggle";
 
 const POINTS = [
@@ -14,7 +14,7 @@ export default function AuthShell({ title, subtitle, children, footer }) {
     <div className="auth-shell">
       <aside className="auth-aside" aria-hidden="true">
         <Link to="/" className="brand on-dark" tabIndex={-1}>
-          <BrandMark /> PhysioCoach
+          <Brand />
         </Link>
         <div>
           <p className="auth-aside-title">Rehabilitation that keeps going between visits.</p>
@@ -28,7 +28,7 @@ export default function AuthShell({ title, subtitle, children, footer }) {
         <ThemeToggle className="auth-theme-toggle" />
         <div className="auth-card">
           <Link to="/" className="brand auth-brand">
-            <BrandMark /> PhysioCoach
+            <Brand />
           </Link>
           <h1>{title}</h1>
           {subtitle && <p className="sub">{subtitle}</p>}

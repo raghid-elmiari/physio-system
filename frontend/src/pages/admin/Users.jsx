@@ -40,7 +40,7 @@ export default function Users() {
       } catch (err) {
         const outdated = err?.response?.status === 404;
         setMessage({ tone: "error", text: outdated
-          ? "The server is running an older version of PhysioCoach. Restart it (double-click “Start PhysioCoach”) and try again."
+          ? "The server is running an older version of the app. Restart the server and try again."
           : errorMessage(err) });
         return users.reload();
       }

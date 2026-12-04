@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import BrandMark from "../components/BrandMark";
+import Brand from "../components/Brand";
 import ThemeToggle from "../components/ThemeToggle";
 import "./landing.css";
 
@@ -42,7 +42,7 @@ const CASELOAD = [
 
 function SessionFrame() {
   return (
-    <figure className="app-frame" aria-label="A live PhysioCoach session counting shoulder abduction repetitions">
+    <figure className="app-frame" aria-label="A live Kinopsis session counting shoulder abduction repetitions">
       <div className="app-frame-bar">
         <span className="dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="app-frame-title">Shoulder abduction · Set 2 of 3</span>
@@ -103,7 +103,7 @@ function SessionFrame() {
 
 function CaseloadFrame() {
   return (
-    <figure className="app-frame" aria-label="The physiotherapist caseload view in PhysioCoach">
+    <figure className="app-frame" aria-label="The physiotherapist caseload view in Kinopsis">
       <div className="app-frame-bar">
         <span className="dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="app-frame-title">Patients · this week</span>
@@ -131,7 +131,7 @@ function CaseloadFrame() {
 export default function Landing() {
   useEffect(() => {
     const previous = document.title;
-    document.title = "PhysioCoach: home physiotherapy with live form feedback";
+    document.title = "Kinopsis: home physiotherapy with live form feedback";
     return () => {
       document.title = previous;
     };
@@ -143,7 +143,7 @@ export default function Landing() {
       <header className="lp-nav">
         <div className="wrap lp-nav-inner">
           <Link to="/" className="brand">
-            <BrandMark /> <span>PhysioCoach</span>
+            <Brand />
           </Link>
           <nav className="lp-links" aria-label="Sections">
             <a href="#how">How it works</a>
@@ -164,7 +164,7 @@ export default function Landing() {
               <p className="eyebrow">Rehabilitation app for patients and physiotherapists</p>
               <h1>Physiotherapy exercises at home, with a coach that counts every rep.</h1>
               <p className="lead">
-                PhysioCoach watches through your camera, counts each repetition and tells you out loud when your form slips.
+                Kinopsis watches through your camera, counts each repetition and tells you out loud when your form slips.
                 Your physiotherapist sees the results and adjusts your program.
               </p>
               <div className="lp-cta">
@@ -239,8 +239,8 @@ export default function Landing() {
 
       <footer className="lp-footer">
         <div className="wrap lp-footer-inner">
-          <span className="brand"><BrandMark size={24} /> PhysioCoach</span>
-          <span className="muted small">PhysioCoach supports, and does not replace, care from a licensed physiotherapist.</span>
+          <span className="brand"><Brand /></span>
+          <span className="muted small">Kinopsis supports, and does not replace, care from a licensed physiotherapist.</span>
         </div>
       </footer>
     </div>
